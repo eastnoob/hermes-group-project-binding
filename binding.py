@@ -94,6 +94,27 @@ def binding_is_current(existing: dict | None, current_scope: dict, displayed: di
     )
 
 
+def merge_room_log_events(*responses: dict) -> list[dict]:
+    """Merge paged ``groups.log`` responses without losing old or new events."""
+    events = {}
+    for response in responses:
+        if not isinstance(response, dict):
+            continue
+        for event in response.get("events", []):
+            if not isinstance(event, dict):
+                continue
+            sequence = event.get("seq")
+            key = ("seq", sequence) if isinstance(sequence, int) else ("id", event.get("event_id"))
+            events[key] = event
+    return sorted(
+        events.values(),
+        key=lambda event: (
+            event.get("seq") if isinstance(event.get("seq"), int) else float("inf"),
+            str(event.get("event_id", "")),
+        ),
+    )
+
+
 def select_discussion_source(state: dict, member: dict, events: list[dict], user_message: str) -> dict:
     """Select the source event for the member's active discussion round."""
     activities = [
