@@ -13,6 +13,9 @@ from typing import Any
 
 REQUIRED_SCOPE_FIELDS = ("space_id", "team_id", "task_id")
 ROLE_PROPOSAL_VERSION = 1
+SHARED_MEMORY_PURPOSES = frozenset({"project_context", "evidence", "decisions", "drafting"})
+SHARED_MEMORY_DEFAULT_PRIORITY = 100
+SHARED_MEMORY_MAX_PRIORITY = 1000
 COMMAND = re.compile(r"@([A-Za-z0-9_.-]+)\s+(初始化|切换项目)\s+([A-Za-z0-9_.-]+)")
 STATUS_COMMAND = re.compile(r"@([A-Za-z0-9_.-]+)\s+(当前绑定|绑定校验)")
 TURN_ID = re.compile(
@@ -94,6 +97,27 @@ def binding_is_current(existing: dict | None, current_scope: dict, displayed: di
     )
 
 
+def merge_room_log_events(*responses: dict) -> list[dict]:
+    """Merge paged ``groups.log`` responses without losing old or new events."""
+    events = {}
+    for response in responses:
+        if not isinstance(response, dict):
+            continue
+        for event in response.get("events", []):
+            if not isinstance(event, dict):
+                continue
+            sequence = event.get("seq")
+            key = ("seq", sequence) if isinstance(sequence, int) else ("id", event.get("event_id"))
+            events[key] = event
+    return sorted(
+        events.values(),
+        key=lambda event: (
+            event.get("seq") if isinstance(event.get("seq"), int) else float("inf"),
+            str(event.get("event_id", "")),
+        ),
+    )
+
+
 def select_discussion_source(state: dict, member: dict, events: list[dict], user_message: str) -> dict:
     """Select the source event for the member's active discussion round."""
     activities = [
@@ -164,7 +188,21 @@ def format_binding_status(status: str, project: str | None, scope: dict | None, 
                 role_lines.append(f"{handle} → {role_name}")
         if role_lines:
             lines.append("成员角色：" + "；".join(role_lines))
-        lines.append("共享 Chat Memory：已配置" if scope.get("shared_memory_id") else "记忆：仅角色私有记忆")
+        bindings = normalize_shared_memory_bindings(scope).get("shared_memory_bindings", [])
+        enabled = [item for item in bindings if item.get("enabled")]
+        lines.append("共享 Chat Memory：已配置" if enabled else "记忆：仅角色私有记忆")
+        if enabled:
+            lines.append(f"共享 Chat Memory 数量：{len(enabled)} 项")
+        for item in bindings:
+            lines.append(
+                "资产：{memory_id} · 用途：{purpose} · 优先级：{priority} · {state} · Agent：{agents}".format(
+                    memory_id=item["memory_id"],
+                    purpose=item["purpose"],
+                    priority=item["priority"],
+                    state="启用" if item["enabled"] else "停用",
+                    agents=", ".join(item.get("bound_agent_ids", [])) or "无",
+                )
+            )
     if reason:
         lines.append(f"原因：{reason}")
     return "\n".join(lines)
@@ -240,31 +278,190 @@ def build_scope(room: dict, team: dict, task: dict, assignments: dict) -> dict:
     }
 
 
+def _scope_agent_ids(scope: dict) -> list[str]:
+    roles = scope.get("roles") or {}
+    agent_ids = []
+    for role in roles.values():
+        if not isinstance(role, dict):
+            continue
+        agent_id = role.get("agent_id")
+        if isinstance(agent_id, str) and agent_id.strip():
+            agent_ids.append(agent_id.strip())
+    return sorted(set(agent_ids))
+
+
+def _validate_memory_binding(raw: dict, default_agent_ids: list[str]) -> dict:
+    raw = _mapping(raw, "shared memory binding")
+    memory_id = _text(raw.get("memory_id"), "memory_id")
+    purpose = raw.get("purpose", "project_context")
+    if purpose not in SHARED_MEMORY_PURPOSES:
+        raise ValueError("shared memory purpose is invalid")
+    priority = raw.get("priority", SHARED_MEMORY_DEFAULT_PRIORITY)
+    if isinstance(priority, bool) or not isinstance(priority, int) or not 0 <= priority <= SHARED_MEMORY_MAX_PRIORITY:
+        raise ValueError("shared memory priority is invalid")
+    enabled = raw.get("enabled", True)
+    if not isinstance(enabled, bool):
+        raise ValueError("shared memory enabled flag is invalid")
+    supplied_agents = raw.get("bound_agent_ids", default_agent_ids)
+    if not isinstance(supplied_agents, list):
+        raise ValueError("shared memory bound_agent_ids is invalid")
+    agent_ids = []
+    for agent_id in supplied_agents:
+        agent_ids.append(_text(agent_id, "bound_agent_id"))
+    if len(agent_ids) != len(set(agent_ids)):
+        raise ValueError("shared memory bound_agent_ids are duplicated")
+    return {
+        "memory_id": memory_id,
+        "purpose": purpose,
+        "priority": priority,
+        "enabled": enabled,
+        "bound_agent_ids": sorted(agent_ids),
+    }
+
+
+def normalize_shared_memory_bindings(scope: dict) -> dict:
+    """Normalize legacy and multi-asset memory fields to one array shape."""
+    scope = _mapping(scope, "role scope")
+    result = dict(scope)
+    default_agent_ids = _scope_agent_ids(scope)
+    legacy_id = scope.get("shared_memory_id")
+    raw_bindings = scope.get("shared_memory_bindings")
+    if raw_bindings is None:
+        raw_bindings = []
+        if legacy_id:
+            raw_bindings.append({"memory_id": legacy_id})
+    elif not isinstance(raw_bindings, list):
+        raise ValueError("shared memory bindings are invalid")
+    bindings = [_validate_memory_binding(item, default_agent_ids) for item in raw_bindings]
+    if legacy_id and legacy_id not in {item["memory_id"] for item in bindings}:
+        raise ValueError("legacy shared memory ID conflicts with bindings")
+    memory_ids = [item["memory_id"] for item in bindings]
+    if len(memory_ids) != len(set(memory_ids)):
+        raise ValueError("shared memory binding is duplicated")
+    result.pop("shared_memory_id", None)
+    result["shared_memory_bindings"] = bindings
+    return result
+
+
+def validate_shared_memory_metadata(purpose: str, priority: int, enabled: bool) -> dict:
+    """Validate project-local memory metadata before any remote side effect."""
+    return _validate_memory_binding({
+        "memory_id": "metadata-validation",
+        "purpose": purpose,
+        "priority": priority,
+        "enabled": enabled,
+        "bound_agent_ids": [],
+    }, [])
+
+
+def _asset_belongs_to_team(asset: dict, team_id: str) -> bool:
+    asset_team_id = asset.get("team_id") or asset.get("teamId")
+    if not isinstance(asset_team_id, str) or not asset_team_id.strip():
+        raise ValueError("shared Chat Memory asset Team is missing")
+    return asset_team_id == team_id
+
+
+def with_shared_memory_binding(
+    scope: dict,
+    asset_id: str,
+    purpose: str,
+    priority: int,
+    enabled: bool,
+    assets: list[dict],
+) -> dict:
+    """Attach or update one explicitly selected Team Chat Memory asset."""
+    scope = _mapping(scope, "role scope")
+    asset_id = _text(asset_id, "shared_memory_id")
+    asset = next(
+        (item for item in assets if isinstance(item, dict) and item.get("id") == asset_id),
+        None,
+    )
+    if asset is None:
+        raise ValueError("shared Chat Memory asset is unavailable")
+    if not _asset_belongs_to_team(asset, _text(scope.get("team_id"), "team_id")):
+        raise ValueError("shared Chat Memory asset belongs to another Team")
+    normalized = normalize_shared_memory_bindings(scope)
+    next_binding = _validate_memory_binding({
+        "memory_id": asset_id,
+        "purpose": purpose,
+        "priority": priority,
+        "enabled": enabled,
+        "bound_agent_ids": _scope_agent_ids(scope),
+    }, _scope_agent_ids(scope))
+    bindings = [
+        next_binding if item["memory_id"] == asset_id else item
+        for item in normalized["shared_memory_bindings"]
+    ]
+    if asset_id not in {item["memory_id"] for item in bindings}:
+        bindings.append(next_binding)
+    return {**normalized, "shared_memory_bindings": bindings}
+
+
+def with_shared_memory_bindings(scope: dict, bindings: list[dict], assets: list[dict]) -> dict:
+    """Attach all explicitly selected Team assets using project-local metadata."""
+    normalized = normalize_shared_memory_bindings(scope)
+    result = {**normalized, "shared_memory_bindings": []}
+    for item in bindings:
+        item = _mapping(item, "shared memory binding")
+        result = with_shared_memory_binding(
+            result,
+            _text(item.get("memory_id"), "memory_id"),
+            item.get("purpose", "project_context"),
+            item.get("priority", SHARED_MEMORY_DEFAULT_PRIORITY),
+            item.get("enabled", True),
+            assets,
+        )
+    return result
+
+
+def remove_shared_memory_binding(scope: dict, asset_id: str) -> dict:
+    """Remove one project-local binding without changing the Team asset."""
+    asset_id = _text(asset_id, "shared_memory_id")
+    normalized = normalize_shared_memory_bindings(scope)
+    return {
+        **normalized,
+        "shared_memory_bindings": [
+            item for item in normalized["shared_memory_bindings"]
+            if item["memory_id"] != asset_id
+        ],
+    }
+
+
+def shared_memory_binding_ids(scope: dict, enabled_only: bool = True) -> tuple[str, ...]:
+    """Return stable project binding IDs for reconciliation and status."""
+    normalized = normalize_shared_memory_bindings(scope)
+    return tuple(sorted(
+        item["memory_id"]
+        for item in normalized["shared_memory_bindings"]
+        if not enabled_only or item["enabled"]
+    ))
+
+
 def with_shared_memory(scope: dict, asset_id: str | None, assets: list[dict]) -> dict:
-    """Attach one explicitly selected, already-shared Chat Memory asset."""
+    """Compatibility wrapper for the legacy single-asset selector."""
     scope = _mapping(scope, "role scope")
     if not asset_id:
         return dict(scope)
-    asset_id = _text(asset_id, "shared_memory_id")
-    available = {
-        item.get("id") for item in assets
-        if isinstance(item, dict) and isinstance(item.get("id"), str)
-    }
-    if asset_id not in available:
-        raise ValueError("shared Chat Memory asset is unavailable")
-    return {**scope, "shared_memory_id": asset_id}
+    return with_shared_memory_binding(
+        scope,
+        asset_id,
+        "project_context",
+        SHARED_MEMORY_DEFAULT_PRIORITY,
+        True,
+        assets,
+    )
 
 
 def proposal_digest(scope: dict) -> str:
     """Return the stable identity of one verified room role scope."""
-    canonical = json.dumps(_mapping(scope, "role scope"), ensure_ascii=False,
+    canonical = json.dumps(normalize_shared_memory_bindings(scope), ensure_ascii=False,
                            sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def build_role_proposal(scope: dict) -> dict:
     """Build a versioned role claim proposal from a verified scope."""
-    scope = _mapping(scope, "role scope")
+    scope = normalize_shared_memory_bindings(scope)
     roles = _mapping(scope.get("roles"), "role scope.roles")
     seen_agents = set()
     for role in roles.values():
@@ -323,6 +520,13 @@ def load_projects(path: str | Path) -> dict[str, dict]:
             result[project_id]["shared_memory_id"] = _text(
                 project["shared_memory_id"], f"project {project_id}.shared_memory_id"
             )
+        if project.get("shared_memory_bindings") is not None:
+            normalized = normalize_shared_memory_bindings({
+                "team_id": result[project_id]["team_id"],
+                "roles": normalized_roles,
+                "shared_memory_bindings": project["shared_memory_bindings"],
+            })
+            result[project_id]["shared_memory_bindings"] = normalized["shared_memory_bindings"]
     if not result:
         raise ValueError("projects must not be empty")
     return result

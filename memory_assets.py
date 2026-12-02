@@ -10,6 +10,10 @@ from urllib.parse import urlsplit
 class MemoryAssetError(ValueError):
     """A Memory Hub request failed or returned an invalid response."""
 
+    def __init__(self, message: str, *, kind: str = "request"):
+        super().__init__(message)
+        self.kind = kind
+
 
 def _is_self_owned_unbind_error(error: Exception) -> bool:
     return "CANNOT_UNBIND_SELF_CHAT_MEMORY" in str(error)
@@ -21,12 +25,12 @@ _LOCAL_PANEL_HOSTS = {"127.0.0.1", "localhost", "::1", "memory-hub", "tdai-memor
 def _origin(config: dict):
     raw = config.get("memoryHub")
     if not isinstance(raw, str) or not raw.strip():
-        raise MemoryAssetError("Memory Hub endpoint is not configured")
+        raise MemoryAssetError("Memory Hub endpoint is not configured", kind="configuration")
     origin = urlsplit(raw)
     if origin.scheme != "http" or origin.hostname not in _LOCAL_PANEL_HOSTS:
-        raise MemoryAssetError("project plugin only connects to a local Memory Hub")
+        raise MemoryAssetError("project plugin only connects to a local Memory Hub", kind="configuration")
     if origin.port is None:
-        raise MemoryAssetError("Memory Hub endpoint must include a port")
+        raise MemoryAssetError("Memory Hub endpoint must include a port", kind="configuration")
     base_path = origin.path.rstrip("/")
     return origin, base_path
 
@@ -36,9 +40,9 @@ def _post(config: dict, route: str, payload: dict) -> dict:
     user_key = config.get("userKey")
     service_id = config.get("spaceId")
     if not isinstance(user_key, str) or not user_key.strip():
-        raise MemoryAssetError("Memory Hub user key is not configured")
+        raise MemoryAssetError("Memory Hub user key is not configured", kind="authentication")
     if not isinstance(service_id, str) or not service_id.strip():
-        raise MemoryAssetError("Memory Hub service ID is not configured")
+        raise MemoryAssetError("Memory Hub service ID is not configured", kind="authentication")
     client = HTTPConnection(origin.hostname, origin.port, timeout=5)
     try:
         client.request(
@@ -54,15 +58,19 @@ def _post(config: dict, route: str, payload: dict) -> dict:
         response = client.getresponse()
         raw = json.loads(response.read())
         if response.status != 200 or raw.get("code") != 0:
-            raise MemoryAssetError(raw.get("message") or "Memory Hub request failed")
+            message = raw.get("message") if isinstance(raw, dict) else None
+            kind = "capability" if response.status in {404, 405, 501} else "remote"
+            raise MemoryAssetError(message or "Memory Hub request failed", kind=kind)
         data = raw.get("data")
         if not isinstance(data, dict):
-            raise MemoryAssetError("Memory Hub response is invalid")
+            raise MemoryAssetError("Memory Hub response is invalid", kind="response")
         return data
     except MemoryAssetError:
         raise
     except (OSError, TypeError, ValueError) as error:
-        raise MemoryAssetError("Memory Hub request failed") from error
+        if isinstance(error, MemoryAssetError):
+            raise
+        raise MemoryAssetError("Memory Hub request failed", kind="transport") from error
     finally:
         client.close()
 
@@ -74,32 +82,83 @@ def _items(data: dict) -> list[dict]:
     return [item for item in items if isinstance(item, dict) and isinstance(item.get("id"), str)]
 
 
+def _asset(data: dict) -> dict:
+    if not isinstance(data, dict) or not isinstance(data.get("id"), str):
+        raise MemoryAssetError("Memory Hub asset response is invalid", kind="response")
+    return data
+
+
+class MemoryHubClient:
+    """Authenticated client for the local Memory Hub Chat Memory contract."""
+
+    def __init__(self, config: dict):
+        self.config = config
+
+    def list_team_assets(self, team_id: str) -> list[dict]:
+        items = _items(_post(self.config, "team-assets", {"team_id": team_id}))
+        scoped = []
+        for item in items:
+            item = dict(item)
+            if not item.get("team_id") and not item.get("teamId"):
+                item["team_id"] = team_id
+            scoped.append(item)
+        return scoped
+
+    def list_agent_assets(self, agent_id: str) -> list[dict]:
+        return _items(_post(self.config, "agent-fixed", {"agent_id": agent_id}))
+
+    def get_asset(self, asset_id: str) -> dict:
+        return _asset(_post(self.config, "asset-get", {"block_id": asset_id}))
+
+    def create_asset(self, team_id: str, title: str, description: str) -> dict:
+        return _asset(_post(
+            self.config,
+            "create",
+            {"team_id": team_id, "title": title, "description": description},
+        ))
+
+    def allocate(self, team_id: str, agent_id: str, asset_id: str) -> dict:
+        return _post(
+            self.config,
+            "allocate",
+            {"block_id": asset_id, "agent_id": agent_id, "team_id": team_id},
+        )
+
+    def unbind(self, team_id: str, agent_id: str, asset_id: str) -> dict:
+        return _post(
+            self.config,
+            "unbind",
+            {"block_id": asset_id, "agent_id": agent_id, "team_id": team_id},
+        )
+
+    def clear(self, asset_id: str) -> dict:
+        return _post(self.config, "clear", {"block_id": asset_id})
+
+    def archive(self, asset_id: str) -> dict:
+        return _post(self.config, "archive", {"block_id": asset_id})
+
+    def delete(self, asset_id: str) -> dict:
+        return _post(self.config, "delete", {"block_id": asset_id})
+
+
 def list_shared_assets(config: dict, team_id: str) -> list[dict]:
     """List Chat Memory assets already shared by one Team."""
-    return _items(_post(config, "team-assets", {"team_id": team_id}))
+    return MemoryHubClient(config).list_team_assets(team_id)
 
 
 def list_agent_assets(config: dict, agent_id: str) -> list[dict]:
     """List the fixed Chat Memory assets visible to one Agent owner."""
-    return _items(_post(config, "agent-fixed", {"agent_id": agent_id}))
+    return MemoryHubClient(config).list_agent_assets(agent_id)
 
 
 def allocate_asset(config: dict, team_id: str, agent_id: str, asset_id: str) -> dict:
     """Borrow one shared Chat Memory asset for an Agent."""
-    return _post(
-        config,
-        "allocate",
-        {"block_id": asset_id, "agent_id": agent_id, "team_id": team_id},
-    )
+    return MemoryHubClient(config).allocate(team_id, agent_id, asset_id)
 
 
 def unbind_asset(config: dict, team_id: str, agent_id: str, asset_id: str) -> dict:
     """Remove one borrowed Chat Memory asset from an Agent."""
-    return _post(
-        config,
-        "unbind",
-        {"block_id": asset_id, "agent_id": agent_id, "team_id": team_id},
-    )
+    return MemoryHubClient(config).unbind(team_id, agent_id, asset_id)
 
 
 def reconcile_shared_memory_bindings(

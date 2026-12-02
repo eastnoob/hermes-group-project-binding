@@ -79,3 +79,70 @@ def list_task_agents(config: dict, task_id: str) -> list[dict]:
 def get_agent(config: dict, agent_id: str) -> dict:
     return post_meta(config, "agent/get", {"agent_id": agent_id})
 
+
+def _require_stable_id(data: dict, keys: tuple[str, ...], object_name: str) -> dict:
+    if not isinstance(data, dict) or not any(
+        isinstance(data.get(key), str) and data[key].strip()
+        for key in keys
+    ):
+        raise MetadataError(f"{object_name} response is missing a stable ID")
+    return data
+
+
+def create_task(
+    config: dict,
+    team_id: str,
+    title: str,
+    description: str = "",
+    source_type: str = "",
+    source_url: str = "",
+    risk_level: str = "",
+    metadata_json: str | None = None,
+) -> dict:
+    payload = {
+        "team_id": team_id,
+        "creator_user_id": config["userId"],
+        "title": title,
+        "description": description,
+        "source_type": source_type,
+        "source_url": source_url,
+        "risk_level": risk_level,
+    }
+    if metadata_json is not None:
+        payload["metadata_json"] = metadata_json
+    return _require_stable_id(post_meta(config, "task/create", payload), ("task_id",), "Task")
+
+
+def create_agent(
+    config: dict,
+    team_id: str,
+    name: str,
+    description: str = "",
+    prompt: str = "",
+    visibility: str = "private",
+    metadata_json: str | None = None,
+) -> dict:
+    payload = {
+        "team_id": team_id,
+        "owner_user_id": config["userId"],
+        "name": name,
+        "description": description,
+        "prompt": prompt,
+        "visibility": visibility,
+    }
+    if metadata_json is not None:
+        payload["metadata_json"] = metadata_json
+    return _require_stable_id(post_meta(config, "agent/create", payload), ("agent_id",), "Agent")
+
+
+def link_task_agent(config: dict, task_id: str, agent_id: str, role_in_task: str) -> dict:
+    result = post_meta(
+        config,
+        "task-agent/link",
+        {"task_id": task_id, "agent_id": agent_id, "role_in_task": role_in_task},
+    )
+    result = _require_stable_id(result, ("id", "task_agent_id"), "Task-Agent link")
+    if not result.get("id") and result.get("task_agent_id"):
+        result = {**result, "id": result["task_agent_id"]}
+    return result
+
