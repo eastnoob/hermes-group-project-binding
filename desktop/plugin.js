@@ -396,6 +396,137 @@ async function groupOwnerSetup(roomId, payload) {
   return parseCommandReply(reply)
 }
 
+async function groupOwnerAgent(roomId, payload) {
+  const located = await locateGroupSession(roomId)
+  const session = located.session
+  if (!session?.session_id) throw new Error('当前群没有可用的 Hermes 会话')
+  const method = 'plugin.hermes-group-project-binding.group-binding.agent'
+  const params = { ...payload, room_id: roomId, session_id: session.session_id }
+  const reply = located.route
+    ? await host.requestProfile(located.route, method, params, 60000)
+    : await host.request(method, params, 60000)
+  return parseCommandReply(reply)
+}
+
+function agentRefreshCopy(refresh) {
+  if (!refresh || refresh.status === 'pending') {
+    return `资料已保存；腾讯已确认刷新 ${refresh?.refreshed ?? 0}/${refresh?.total ?? 0} 个已绑定会话缓存。其余会话尚待同步，可重试刷新。`
+  }
+  if (refresh.status === 'no_sessions') return '资料已保存；未发现已绑定会话。新初始化的腾讯会话会读取新资料。'
+  return `资料已保存；腾讯已确认刷新 ${refresh.refreshed} 个已绑定会话缓存。`
+}
+
+function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSaved }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [view, setView] = useState(null)
+  const [fields, setFields] = useState({ name: '', description: '', prompt: '' })
+  const [status, setStatus] = useState('')
+  const [refresh, setRefresh] = useState(null)
+  const [saveError, setSaveError] = useState(false)
+  const epoch = useRef(createRequestEpoch())
+  const attempt = useRef(null)
+  useEffect(() => () => { epoch.current.next() }, [])
+  const target = { team_id: teamId, task_id: taskId, member_id: member.member_id, task_link_id: taskLinkId }
+  const dirty = view && ['name', 'description', 'prompt'].some(key => fields[key] !== (view.agent[key] ?? ''))
+
+  const load = async () => {
+    const current = epoch.current.next()
+    setOpen(true)
+    setBusy(true)
+    setView(null)
+    setStatus('正在读取腾讯 Agent 最新资料…')
+    setRefresh(null)
+    setSaveError(false)
+    attempt.current = null
+    try {
+      const result = await groupOwnerAgent(roomId, { ...target, action: 'get' })
+      if (!epoch.current.isCurrent(current)) return
+      if (!result?.agent?.agent_id || !result?.profile_digest) throw new Error('Agent 资料响应不完整')
+      setView(result)
+      setFields({ name: result.agent.name ?? '', description: result.agent.description ?? '', prompt: result.agent.prompt ?? '' })
+      setStatus(result.editable ? '' : '只有腾讯 Agent 所有者可以修改此资料；当前以只读方式显示。')
+    } catch (error) {
+      if (epoch.current.isCurrent(current)) setStatus(String(error))
+    } finally {
+      if (epoch.current.isCurrent(current)) setBusy(false)
+    }
+  }
+
+  const save = async () => {
+    if (!view?.editable) return
+    if (!saveError) attempt.current = { ...target, action: 'update', request_id: createSetupRequestId(), expected_digest: view.profile_digest, fields: { ...fields } }
+    const current = epoch.current.next()
+    setBusy(true)
+    setStatus('正在保存腾讯 Agent 资料并刷新已绑定会话…')
+    try {
+      const result = await groupOwnerAgent(roomId, attempt.current)
+      if (!epoch.current.isCurrent(current)) return
+      if (!result?.agent?.agent_id || !result?.profile_digest) throw new Error('Agent 保存响应不完整，请重新读取')
+      setView(result)
+      setFields({ name: result.agent.name, description: result.agent.description, prompt: result.agent.prompt })
+      setRefresh(result.refresh)
+      setStatus(result.save_status === 'superseded' ? '此请求此前已保存，之后资料又被修改；现已显示腾讯中的最新资料。' : agentRefreshCopy(result.refresh))
+      setSaveError(false)
+      attempt.current = null
+      onSaved(result.agent)
+    } catch (error) {
+      if (!epoch.current.isCurrent(current)) return
+      setSaveError(true)
+      setStatus(`${String(error)}。可用相同请求重试保存，或重新读取后核对。`)
+    } finally {
+      if (epoch.current.isCurrent(current)) setBusy(false)
+    }
+  }
+
+  const retryRefresh = async () => {
+    if (busy || dirty || saveError || !view?.editable) return
+    const current = epoch.current.next()
+    setBusy(true)
+    try {
+      const result = await groupOwnerAgent(roomId, { ...target, action: 'refresh' })
+      if (!epoch.current.isCurrent(current)) return
+      setRefresh(result.refresh)
+      setStatus(agentRefreshCopy(result.refresh))
+      // A refresh can observe a later edit; invalidate the old draft snapshot.
+      setView(result)
+      setFields({ name: result.agent.name, description: result.agent.description, prompt: result.agent.prompt })
+      onSaved(result.agent)
+    } catch (error) {
+      if (epoch.current.isCurrent(current)) setStatus(`资料已保存，会话刷新未完成：${String(error)}`)
+    } finally {
+      if (epoch.current.isCurrent(current)) setBusy(false)
+    }
+  }
+
+  if (!taskLinkId) return null
+  if (!open) return h(Button, { onClick: load, disabled: busy }, '编辑已有 Agent')
+  const disabled = busy || !view?.editable || saveError
+  return h('div', { style: { marginTop: 8, padding: 12, borderRadius: 8, backgroundColor: '#fff', border: '1px solid #d1d5db' } },
+    h('div', { style: { fontWeight: 600, marginBottom: 6 } }, `编辑 ${member.profile} 的腾讯 Agent`),
+    view && h('div', { style: { fontSize: 12, color: '#6b7280', marginBottom: 8 } }, `Agent ID：${view.agent.agent_id}。资料会影响使用此 Agent 的其他群和 Task。管理员写入资格仍以当前群配置为准。`),
+    ['name', 'description', 'prompt'].map(key => {
+      const label = { name: '名称', description: '说明', prompt: '提示词' }[key]
+      return h('label', { key, style: { display: 'block', marginBottom: 8, fontSize: 13 } }, label,
+        h(key === 'name' ? 'input' : 'textarea', {
+          value: fields[key], disabled, maxLength: 65536,
+          'aria-label': `${member.profile} 的已有 Agent ${label}`,
+          onChange: event => setFields(previous => ({ ...previous, [key]: event.target.value })),
+          style: { ...SELECT_STYLE, marginTop: 4, minHeight: key === 'prompt' ? 140 : (key === 'description' ? 70 : 44) },
+        }))
+    }),
+    h(Button, { disabled: disabled, onClick: () => setFields(previous => ({ ...previous, prompt: `${previous.prompt}${previous.prompt ? '\n\n' : ''}当插件配置你为当前群的公共记忆管理员时，用户明确要求保存公共约定、项目事实或工作目录后，调用 group_shared_memory_save，并根据工具状态区分已提交、提取中和验证完成。管理员资格以插件当前配置和工具校验为准。` })) }, '插入公共记忆维护说明'),
+    h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 } },
+      h(Button, { disabled: busy || !view?.editable || !fields.name.trim(), onClick: save }, busy ? '处理中…' : (saveError ? '重试保存' : '保存 Agent 资料')),
+      h(Button, { disabled: busy, onClick: load }, '重新读取资料'),
+      view && h(Button, { disabled: busy || dirty || saveError || !view.editable, onClick: retryRefresh }, refresh?.status === 'pending' ? '重试会话刷新' : '刷新会话缓存'),
+      h(Button, { disabled: busy, onClick: () => { epoch.current.next(); setOpen(false) } }, '关闭编辑'),
+    ),
+    view && (dirty || saveError) && h('div', { style: { marginTop: 8, fontSize: 13 } }, '请先保存草稿或关闭编辑后重新读取，再重试会话刷新。'),
+    status && h('div', { role: 'status', style: { marginTop: 8, fontSize: 13, whiteSpace: 'pre-wrap' } }, status),
+  )
+}
+
 async function rooms() {
   const result = await host.request('groups.list', { limit: 100 })
   return result?.rooms ?? result?.items ?? []
@@ -940,6 +1071,12 @@ function RoleClaimPanel() {
             h('option', { value: '' }, '选择角色'),
             options.map(option => h('option', { key: option.task_agent.id, value: option.task_agent.id }, `${option.task_agent.role_in_task || '未命名角色'} · ${option.agent.name || option.agent.agent_id}`))
           ),
+          h(AgentProfileEditor, {
+            key: `${roomId}:${teamId}:${taskId}:${member.member_id}:${selections[member.member_id]?.task_link_id ?? ''}`,
+            roomId, teamId, taskId, member, taskLinkId: selections[member.member_id]?.task_link_id ?? '',
+            onSaved: agent => setOptions(previous => previous.map(option => option.agent.agent_id === agent.agent_id
+              ? { ...option, agent: { ...option.agent, ...agent } } : option)),
+          }),
           h(Button, {
             disabled: setupBusy || !taskId,
             onClick: () => setAgentDraftOpen(previous => ({ ...previous, [member.member_id]: !previous[member.member_id] })),

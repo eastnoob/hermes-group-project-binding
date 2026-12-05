@@ -1,0 +1,35 @@
+{
+  "release": "0.1.12",
+  "python_unit_tests": {
+    "passed": 92,
+    "failed": 0
+  },
+  "react_ui_tests": {
+    "passed": 10,
+    "failed": 0,
+    "uses_real_registered_panel": true,
+    "rpc_transport_substituted": true
+  },
+  "host_binding_probe": {
+    "passed": 5,
+    "failed": 0,
+    "native_room_store": true,
+    "native_network_substituted": true,
+    "production_state_mutated": false
+  },
+  "host_plugin_probe": {
+    "agent_profile_rpc_registered": true,
+    "real_dispatch_missing_group_snapshot": "denied",
+    "socket_connection_attempts": 0,
+    "live_gateway_modified": false,
+    "existing_shared_tools_advertised": true
+  },
+  "syntax_checks": {
+    "python_root_modules": true,
+    "javascript_module": true,
+    "git_diff_check": true
+  },
+  "production_agent_profiles_modified": false,
+  "production_group_messages_sent": 0,
+  "native_evidence": "agent-profile-native-evidence.json"
+}

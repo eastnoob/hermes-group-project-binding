@@ -1,0 +1,457 @@
+{
+  "probe": "tests/integration/agent_profile_native_probe.py",
+  "runs": [
+    {
+      "events": [
+        {
+          "progress": "isolated_agent_created",
+          "run_id": "agent-profile-native-4430c5b4678d41a2",
+          "agent_id": "agt-vsmzkjgx4g",
+          "team_id": "team-vn2mv2sizi",
+          "task_id": "task-vn2nw3025a",
+          "visibility": "team"
+        },
+        {
+          "result": "failed",
+          "stage": "original_native_injection",
+          "exception": "AssertionError",
+          "assertion": "",
+          "run_id": "agent-profile-native-4430c5b4678d41a2",
+          "agent_id": "agt-vsmzkjgx4g",
+          "module_sha256": {
+            "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+            "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf"
+          },
+          "copied_modules_match_local_snapshot": true,
+          "modules_still_match_worktree": {
+            "agent_profiles.py": true,
+            "core_metadata.py": true
+          }
+        }
+      ],
+      "final": {
+        "result": "failed",
+        "stage": "original_native_injection",
+        "exception": "AssertionError",
+        "assertion": "",
+        "run_id": "agent-profile-native-4430c5b4678d41a2",
+        "agent_id": "agt-vsmzkjgx4g",
+        "module_sha256": {
+          "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+          "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf"
+        },
+        "copied_modules_match_local_snapshot": true,
+        "modules_still_match_worktree": {
+          "agent_profiles.py": true,
+          "core_metadata.py": true
+        }
+      },
+      "harness_note": "Initial harness searched JSON-serialized text for a multiline prompt. It was corrected to inspect raw system-message text; the next native run passed. The failed attempt stopped before profile save."
+    },
+    {
+      "events": [
+        {
+          "progress": "isolated_agent_created",
+          "run_id": "agent-profile-native-f7e72764ce3f47b6",
+          "agent_id": "agt-vsn5f0j16i",
+          "team_id": "team-vn2mv2sizi",
+          "task_id": "task-vn2nw3025a",
+          "visibility": "team"
+        },
+        {
+          "progress": "original_native_injection_proven",
+          "capture": {
+            "http_status": 200,
+            "native_handler": "session/index.ts::handleSessionInit",
+            "agent_source": "hermes",
+            "agent_id": "agt-vsn5f0j16i",
+            "task_id": "task-vn2nw3025a",
+            "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+            "capture_number": 1,
+            "payload_sha256": "63662b65b761d2a995e4398aa601ca654beb2f6d21bbc1fe9f9d2dbfc813e959",
+            "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-1.json",
+            "contains_original_prompt": true,
+            "contains_updated_prompt": false,
+            "session_context_blocks": 1,
+            "expected_fields": {
+              "name": true,
+              "description": true,
+              "prompt": true
+            },
+            "cached_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+            "persisted_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+            "isolated_repositories": true,
+            "isolated_repo_writes": 1,
+            "refresh_calls": [],
+            "llm_transport_calls": 0
+          }
+        },
+        {
+          "progress": "native_metadata_saved",
+          "save": {
+            "product_entry": "agent_profiles.save_profile",
+            "save_status": "saved",
+            "three_fields_match": {
+              "name": true,
+              "description": true,
+              "prompt": true
+            },
+            "preserved_fields": {
+              "agent_id": true,
+              "team_id": true,
+              "owner_user_id": true,
+              "visibility": true,
+              "status": true,
+              "metadata_json": true
+            },
+            "profile_digest": "95316d100a342b649843b0d00c5acf497a08a855ec822910828e58d59f9de402",
+            "agent_id": "agt-vsn5f0j16i",
+            "field_sha256": {
+              "name": "008f03c5ff8037925a2f31eb41e8ac9f8c2089eb21763edb98a0ccdb8a63d78c",
+              "description": "503483fed76f128fd4c741f8f4bff8ab7149f9a60a8d8b09471ad934f9406266",
+              "prompt": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3"
+            }
+          }
+        },
+        {
+          "result": "verified",
+          "checked_at_utc": "2026-12-05T23:25:15Z",
+          "run_id": "agent-profile-native-f7e72764ce3f47b6",
+          "team_id": "team-vn2mv2sizi",
+          "task_id": "task-vn2nw3025a",
+          "agent_id": "agt-vsn5f0j16i",
+          "task_link_id": "c32abd5d-d678-416f-9e3f-38e83d9ac722",
+          "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+          "save": {
+            "product_entry": "agent_profiles.save_profile",
+            "save_status": "saved",
+            "three_fields_match": {
+              "name": true,
+              "description": true,
+              "prompt": true
+            },
+            "preserved_fields": {
+              "agent_id": true,
+              "team_id": true,
+              "owner_user_id": true,
+              "visibility": true,
+              "status": true,
+              "metadata_json": true
+            },
+            "profile_digest": "95316d100a342b649843b0d00c5acf497a08a855ec822910828e58d59f9de402",
+            "agent_id": "agt-vsn5f0j16i",
+            "field_sha256": {
+              "name": "008f03c5ff8037925a2f31eb41e8ac9f8c2089eb21763edb98a0ccdb8a63d78c",
+              "description": "503483fed76f128fd4c741f8f4bff8ab7149f9a60a8d8b09471ad934f9406266",
+              "prompt": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3"
+            }
+          },
+          "native_refresh": {
+            "product_entry": "agent_profiles.refresh_native_session",
+            "status": "refreshed",
+            "http_calls": [
+              {
+                "path": "/v3/session/refresh-cache",
+                "agent_source": "hermes",
+                "session_key": "agent-profile-native-f7e72764ce3f47b6",
+                "http_status": 200,
+                "code": 0,
+                "agent_refreshed": true,
+                "task_refreshed": true
+              }
+            ],
+            "verified_by_next_request_and_persisted_context": true
+          },
+          "captures": {
+            "before_save": {
+              "http_status": 200,
+              "native_handler": "session/index.ts::handleSessionInit",
+              "agent_source": "hermes",
+              "agent_id": "agt-vsn5f0j16i",
+              "task_id": "task-vn2nw3025a",
+              "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+              "capture_number": 1,
+              "payload_sha256": "63662b65b761d2a995e4398aa601ca654beb2f6d21bbc1fe9f9d2dbfc813e959",
+              "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-1.json",
+              "contains_original_prompt": true,
+              "contains_updated_prompt": false,
+              "session_context_blocks": 1,
+              "expected_fields": {
+                "name": true,
+                "description": true,
+                "prompt": true
+              },
+              "cached_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+              "persisted_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+              "isolated_repositories": true,
+              "isolated_repo_writes": 1,
+              "refresh_calls": [],
+              "llm_transport_calls": 0
+            },
+            "after_save_before_refresh": {
+              "http_status": 200,
+              "native_handler": "session/index.ts::handleSessionInit",
+              "agent_source": "hermes",
+              "agent_id": "agt-vsn5f0j16i",
+              "task_id": "task-vn2nw3025a",
+              "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+              "capture_number": 2,
+              "payload_sha256": "149022a40b209b579541d12cfd476d9972f2c82fd411ff855190951757d18d1c",
+              "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-2.json",
+              "contains_original_prompt": true,
+              "contains_updated_prompt": false,
+              "session_context_blocks": 1,
+              "expected_fields": {
+                "name": true,
+                "description": true,
+                "prompt": true
+              },
+              "cached_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+              "persisted_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+              "isolated_repositories": true,
+              "isolated_repo_writes": 1,
+              "refresh_calls": [],
+              "llm_transport_calls": 0
+            },
+            "after_native_refresh": {
+              "http_status": 200,
+              "native_handler": "session/index.ts::handleSessionInit",
+              "agent_source": "hermes",
+              "agent_id": "agt-vsn5f0j16i",
+              "task_id": "task-vn2nw3025a",
+              "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+              "capture_number": 3,
+              "payload_sha256": "00026b2f1ab4ba4f96016f87126d08f3bcefd5da0ff1ec4ad8f77505452b6172",
+              "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-3.json",
+              "contains_original_prompt": false,
+              "contains_updated_prompt": true,
+              "session_context_blocks": 1,
+              "expected_fields": {
+                "name": true,
+                "description": true,
+                "prompt": true
+              },
+              "cached_prompt_sha256": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3",
+              "persisted_prompt_sha256": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3",
+              "isolated_repositories": true,
+              "isolated_repo_writes": 2,
+              "refresh_calls": [
+                {
+                  "path": "/v3/session/refresh-cache",
+                  "agent_source": "hermes",
+                  "session_key": "agent-profile-native-f7e72764ce3f47b6",
+                  "http_status": 200,
+                  "code": 0,
+                  "agent_refreshed": true,
+                  "task_refreshed": true
+                }
+              ],
+              "llm_transport_calls": 0
+            }
+          },
+          "module_sha256": {
+            "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+            "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf"
+          },
+          "native_source_sha256": {
+            "/app/src/routes/session-refresh.ts": "d44025e31e242956035e8ffa4c416ac5f5ca0d9ef1221da379bb524e9d33d827",
+            "/app/src/session/codebuddy/init.ts": "d2e4cabc20d360389dc9e32aafdb3d4b65b4884fca2c2f5b3e8c2a3f61ab2a80",
+            "/app/src/session/context-injector.ts": "69ba191581ea6d4ea861cc945da28f13d4718bc5e605409bdfb92eb3afde73a3",
+            "/app/src/session/index.ts": "c866c6c6467d54418c34c50c8b610524b9ad04cd6e81568ed7586d1e6baa997e"
+          },
+          "isolation": {
+            "separate_node_process": true,
+            "isolated_session_repo": true,
+            "isolated_binding_repo": true,
+            "isolated_hook_cache_repo": true,
+            "production_agent_modified": false,
+            "production_room_message_sent": false,
+            "llm_transport_called": false,
+            "unrelated_asset_injectors_disabled": true
+          },
+          "resources_retained": true,
+          "remote_test_directory": "/tmp/hermes-agent-profile-native-2ba2d63e2773",
+          "limitations": [
+            "Executes the native Hermes session handler and captures its assembled model payload before transport; no paid LLM was called.",
+            "Does not execute Hermes RPC dispatch or desktop UI; those are covered separately.",
+            "Only isolated Agent metadata and isolated Task-Agent linkage were created or changed."
+          ],
+          "copied_modules_match_local_snapshot": true,
+          "modules_still_match_worktree": {
+            "agent_profiles.py": true,
+            "core_metadata.py": true
+          }
+        }
+      ],
+      "final": {
+        "result": "verified",
+        "checked_at_utc": "2026-12-05T23:25:15Z",
+        "run_id": "agent-profile-native-f7e72764ce3f47b6",
+        "team_id": "team-vn2mv2sizi",
+        "task_id": "task-vn2nw3025a",
+        "agent_id": "agt-vsn5f0j16i",
+        "task_link_id": "c32abd5d-d678-416f-9e3f-38e83d9ac722",
+        "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+        "save": {
+          "product_entry": "agent_profiles.save_profile",
+          "save_status": "saved",
+          "three_fields_match": {
+            "name": true,
+            "description": true,
+            "prompt": true
+          },
+          "preserved_fields": {
+            "agent_id": true,
+            "team_id": true,
+            "owner_user_id": true,
+            "visibility": true,
+            "status": true,
+            "metadata_json": true
+          },
+          "profile_digest": "95316d100a342b649843b0d00c5acf497a08a855ec822910828e58d59f9de402",
+          "agent_id": "agt-vsn5f0j16i",
+          "field_sha256": {
+            "name": "008f03c5ff8037925a2f31eb41e8ac9f8c2089eb21763edb98a0ccdb8a63d78c",
+            "description": "503483fed76f128fd4c741f8f4bff8ab7149f9a60a8d8b09471ad934f9406266",
+            "prompt": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3"
+          }
+        },
+        "native_refresh": {
+          "product_entry": "agent_profiles.refresh_native_session",
+          "status": "refreshed",
+          "http_calls": [
+            {
+              "path": "/v3/session/refresh-cache",
+              "agent_source": "hermes",
+              "session_key": "agent-profile-native-f7e72764ce3f47b6",
+              "http_status": 200,
+              "code": 0,
+              "agent_refreshed": true,
+              "task_refreshed": true
+            }
+          ],
+          "verified_by_next_request_and_persisted_context": true
+        },
+        "captures": {
+          "before_save": {
+            "http_status": 200,
+            "native_handler": "session/index.ts::handleSessionInit",
+            "agent_source": "hermes",
+            "agent_id": "agt-vsn5f0j16i",
+            "task_id": "task-vn2nw3025a",
+            "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+            "capture_number": 1,
+            "payload_sha256": "63662b65b761d2a995e4398aa601ca654beb2f6d21bbc1fe9f9d2dbfc813e959",
+            "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-1.json",
+            "contains_original_prompt": true,
+            "contains_updated_prompt": false,
+            "session_context_blocks": 1,
+            "expected_fields": {
+              "name": true,
+              "description": true,
+              "prompt": true
+            },
+            "cached_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+            "persisted_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+            "isolated_repositories": true,
+            "isolated_repo_writes": 1,
+            "refresh_calls": [],
+            "llm_transport_calls": 0
+          },
+          "after_save_before_refresh": {
+            "http_status": 200,
+            "native_handler": "session/index.ts::handleSessionInit",
+            "agent_source": "hermes",
+            "agent_id": "agt-vsn5f0j16i",
+            "task_id": "task-vn2nw3025a",
+            "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+            "capture_number": 2,
+            "payload_sha256": "149022a40b209b579541d12cfd476d9972f2c82fd411ff855190951757d18d1c",
+            "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-2.json",
+            "contains_original_prompt": true,
+            "contains_updated_prompt": false,
+            "session_context_blocks": 1,
+            "expected_fields": {
+              "name": true,
+              "description": true,
+              "prompt": true
+            },
+            "cached_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+            "persisted_prompt_sha256": "3eb844e3e5b67c9f15059c2607b71b729ed7187443761e79b46c262303daf8f7",
+            "isolated_repositories": true,
+            "isolated_repo_writes": 1,
+            "refresh_calls": [],
+            "llm_transport_calls": 0
+          },
+          "after_native_refresh": {
+            "http_status": 200,
+            "native_handler": "session/index.ts::handleSessionInit",
+            "agent_source": "hermes",
+            "agent_id": "agt-vsn5f0j16i",
+            "task_id": "task-vn2nw3025a",
+            "conversation_id": "agent-profile-native-f7e72764ce3f47b6",
+            "capture_number": 3,
+            "payload_sha256": "00026b2f1ab4ba4f96016f87126d08f3bcefd5da0ff1ec4ad8f77505452b6172",
+            "capture_path": "/tmp/hermes-agent-profile-native-2ba2d63e2773/request-3.json",
+            "contains_original_prompt": false,
+            "contains_updated_prompt": true,
+            "session_context_blocks": 1,
+            "expected_fields": {
+              "name": true,
+              "description": true,
+              "prompt": true
+            },
+            "cached_prompt_sha256": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3",
+            "persisted_prompt_sha256": "3d5c3665e49568093628683796df077f79df26600b72c554ac807d60adc8c6f3",
+            "isolated_repositories": true,
+            "isolated_repo_writes": 2,
+            "refresh_calls": [
+              {
+                "path": "/v3/session/refresh-cache",
+                "agent_source": "hermes",
+                "session_key": "agent-profile-native-f7e72764ce3f47b6",
+                "http_status": 200,
+                "code": 0,
+                "agent_refreshed": true,
+                "task_refreshed": true
+              }
+            ],
+            "llm_transport_calls": 0
+          }
+        },
+        "module_sha256": {
+          "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+          "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf"
+        },
+        "native_source_sha256": {
+          "/app/src/routes/session-refresh.ts": "d44025e31e242956035e8ffa4c416ac5f5ca0d9ef1221da379bb524e9d33d827",
+          "/app/src/session/codebuddy/init.ts": "d2e4cabc20d360389dc9e32aafdb3d4b65b4884fca2c2f5b3e8c2a3f61ab2a80",
+          "/app/src/session/context-injector.ts": "69ba191581ea6d4ea861cc945da28f13d4718bc5e605409bdfb92eb3afde73a3",
+          "/app/src/session/index.ts": "c866c6c6467d54418c34c50c8b610524b9ad04cd6e81568ed7586d1e6baa997e"
+        },
+        "isolation": {
+          "separate_node_process": true,
+          "isolated_session_repo": true,
+          "isolated_binding_repo": true,
+          "isolated_hook_cache_repo": true,
+          "production_agent_modified": false,
+          "production_room_message_sent": false,
+          "llm_transport_called": false,
+          "unrelated_asset_injectors_disabled": true
+        },
+        "resources_retained": true,
+        "remote_test_directory": "/tmp/hermes-agent-profile-native-2ba2d63e2773",
+        "limitations": [
+          "Executes the native Hermes session handler and captures its assembled model payload before transport; no paid LLM was called.",
+          "Does not execute Hermes RPC dispatch or desktop UI; those are covered separately.",
+          "Only isolated Agent metadata and isolated Task-Agent linkage were created or changed."
+        ],
+        "copied_modules_match_local_snapshot": true,
+        "modules_still_match_worktree": {
+          "agent_profiles.py": true,
+          "core_metadata.py": true
+        }
+      }
+    }
+  ]
+}

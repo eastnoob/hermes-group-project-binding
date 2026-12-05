@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager, contextmanager, ExitStack
 import hashlib
 from http.client import HTTPConnection
 import json
@@ -19,17 +19,19 @@ import contextvars
 import threading
 
 try:
+    from .agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
     from .shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
     from .shared_memory_runtime import current_host_context
-    from .shared_memory_source import shared_policy_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
+    from .shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
     from .shared_memory_activation import activate_group_source
     from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
     from .binding import preserve_shared_memory_settings
     from .memory_scope_transaction import save_scope_update, recover_scope_update
 except ImportError:
+    from agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
     from shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
     from shared_memory_runtime import current_host_context
-    from shared_memory_source import shared_policy_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
+    from shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
     from shared_memory_activation import activate_group_source
     from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
     from binding import preserve_shared_memory_settings
@@ -174,7 +176,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "shared-memory-admin-0.1.11-20261205"
+BUILD_ID = "agent-profile-editor-0.1.12-20261206"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -1777,6 +1779,47 @@ def _group_binding_setup_rpc_unlocked(params, *, session_id=None, **_):
     return result
 
 
+def group_binding_agent_rpc(params, *, session_id=None, **_):
+    """Edit existing native profiles through the authenticated host owner gate."""
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ValueError("owner session_id is required")
+    owner_subject = _host_owner_subject()
+    if not owner_subject:
+        raise ValueError("host owner identity is unavailable")
+    payload = _command_payload(json.dumps(params or {}, ensure_ascii=False))
+    action = payload.get("action")
+    if action not in {"get", "update", "refresh"}:
+        raise ValueError("unknown Agent profile action")
+    room_id = payload.get("room_id")
+    if not isinstance(room_id, str) or not room_id.strip():
+        raise ValueError("group binding room_id is required")
+    if not payload.get("task_id"):
+        raise ValueError("Agent profile task_id is required")
+    config = settings()
+    with ExitStack() as operation:
+        with shared_policy_lock(config):
+            state, _team, _task = _setup_context(
+                config, room_id, payload.get("team_id"), payload.get("task_id"),
+                session_id=session_id, owner_subject=owner_subject,
+            )
+            result = read_agent_profile(config, state["room"], payload)
+            if action == "get":
+                return result
+            if not result["editable"]:
+                raise ValueError("只有腾讯 Agent 所有者可以修改或刷新其资料")
+            # A slow old refresh must finish before the next edit can begin.
+            operation.enter_context(agent_profile_lock(config, result["agent"]["agent_id"]))
+            if action == "update":
+                result = save_agent_profile(config, state["room"], payload, state_dir(config) / "agent-edits")
+        # Refresh is outside the policy lock, but retains the same-Agent lock.
+        try:
+            result["refresh"] = refresh_profile_sessions(config, result["agent"]["agent_id"], state_dir(config))
+        except Exception:
+            # Saving is already complete. A cache/config failure must not disguise it.
+            result["refresh"] = {"status": "pending", "total": 0, "refreshed": 0, "missing": 0, "failed": 1}
+    return result
+
+
 def group_binding_memory_rpc(params, *, session_id=None, **_):
     """Read or mutate project memory through the host owner gate."""
     if not isinstance(session_id, str) or not session_id.strip():
@@ -2223,6 +2266,7 @@ def register(ctx):
     ctx.register_rpc("group-binding.submit", group_binding_submit_rpc)
     ctx.register_rpc("group-binding.query", group_binding_query_rpc)
     ctx.register_rpc("group-binding.setup", group_binding_setup_rpc)
+    ctx.register_rpc("group-binding.agent", group_binding_agent_rpc)
     ctx.register_rpc("group-binding.memory", group_binding_memory_rpc)
     ctx.register_command(
         "group-binding",

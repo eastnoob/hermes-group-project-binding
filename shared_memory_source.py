@@ -61,6 +61,12 @@ def shared_policy_lock(config):
     return _file_lock(state_path(config).with_suffix('.policy.lock'))
 
 
+def agent_profile_lock(config, agent_id):
+    """Hold across profile update and native refresh in every host process."""
+    key = hashlib.sha256(json.dumps([config['spaceId'], agent_id]).encode()).hexdigest()
+    return _file_lock(state_path(config).parent / 'agent-profile-locks' / (key + '.lock'))
+
+
 def _load(config):
     path = state_path(config)
     if not path.exists():

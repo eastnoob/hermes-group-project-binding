@@ -78,6 +78,9 @@ def main():
             context = PluginContext(PluginManifest(
                 name='hermes-group-project-binding', path=str(plugin_copy)), manager)
             module.register(context)
+            from hermes_cli.plugin_rpc import plugin_rpc_handler
+            profile_rpc = plugin_rpc_handler('plugin.hermes-group-project-binding.group-binding.agent')
+            assert callable(profile_rpc), 'Agent profile RPC was not registered'
             expected = {'group_shared_memory_save', 'group_shared_memory_status'}
             assert expected.issubset(manager._plugin_tool_names), manager._plugin_tool_names
             definitions = get_tool_definitions(
@@ -130,6 +133,7 @@ def main():
             assert not module.SHARED_WORKERS, module.SHARED_WORKERS
             print(json.dumps({
                 'host_plugin_registration': 'passed',
+                'agent_profile_rpc_registered': True,
                 'advertised_tools': sorted(expected),
                 'new_plugin_api_server_toolset': 'automatically_enabled',
                 'explicit_disable_and_known_unselected': 'respected',

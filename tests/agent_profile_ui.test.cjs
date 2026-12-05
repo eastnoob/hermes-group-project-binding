@@ -1,0 +1,366 @@
+// Install matching react and react-test-renderer versions in a test-only prefix.
+// Set HERMES_UI_TEST_DEPS to that prefix, then run:
+// node --experimental-vm-modules --test tests/agent_profile_ui.test.cjs
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { createRequire } = require('node:module')
+const { resolve } = require('node:path')
+const { test } = require('node:test')
+const { SourceTextModule, SyntheticModule } = require('node:vm')
+
+const testRequire = process.env.HERMES_UI_TEST_DEPS
+  ? createRequire(resolve(process.env.HERMES_UI_TEST_DEPS, 'package.json'))
+  : require
+const React = testRequire('react')
+const { act, create } = testRequire('react-test-renderer')
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const pluginPath = resolve(__dirname, '../desktop/plugin.js')
+const pluginSource = readFileSync(pluginPath, 'utf8')
+const rpcPrefix = 'plugin.hermes-group-project-binding.group-binding.'
+const roomId = 'room-fixture'
+const sessionId = 'session-fixture'
+const teamId = 'team-fixture'
+const taskId = 'task-fixture'
+const member = { member_id: 'member-fixture', profile: 'Analyst', handle: 'analyst' }
+const firstLink = 'link-fixture-1'
+const secondLink = 'link-fixture-2'
+const firstAgent = 'agent-fixture-1'
+const secondAgent = 'agent-fixture-2'
+const initialAgent = {
+  agent_id: firstAgent,
+  name: 'Fresh Tencent name',
+  description: 'Existing description',
+  prompt: 'Existing prompt',
+}
+const target = {
+  room_id: roomId, session_id: sessionId, team_id: teamId,
+  task_id: taskId, member_id: member.member_id, task_link_id: firstLink,
+}
+const roleOptions = [
+  { task_agent: { id: firstLink, role_in_task: member.handle }, agent: { agent_id: firstAgent, name: 'Old catalog name' } },
+  { task_agent: { id: secondLink, role_in_task: 'reviewer' }, agent: { agent_id: secondAgent, name: 'Reviewer in catalog' } },
+]
+
+function profile(agent = initialAgent, overrides = {}) {
+  return { agent, profile_digest: 'digest-opened', editable: true, ...overrides }
+}
+
+function wrap(value) {
+  return { result: { output: JSON.stringify(value) } }
+}
+
+function deferred() {
+  let resolve
+  const promise = new Promise(complete => { resolve = complete })
+  return { promise, resolve }
+}
+
+function synthetic(exports) {
+  return new SyntheticModule(Object.keys(exports), function () {
+    for (const [key, value] of Object.entries(exports)) this.setExport(key, value)
+  })
+}
+
+async function openPanel(t, replyToAgent) {
+  const agentCalls = []
+  const queryReplies = {
+    catalog: { room: { members: [member] }, catalog: [{ team: { team_id: teamId }, tasks: [{ task_id: taskId }] }] },
+    roles: { room: { members: [member] }, options: roleOptions },
+    'memory-assets': { assets: [] },
+    'memory-status': { statuses: [] },
+  }
+  const unexpectedCalls = []
+  const host = {
+    async request(method, params) {
+      if (method === 'groups.list') return { rooms: [{ room_id: roomId }] }
+      if (method === 'session.list' && params.title === `Group: ${roomId}`) {
+        return { sessions: [{ source: 'bot_room', room_id: roomId, session_id: sessionId }] }
+      }
+      if (method === `${rpcPrefix}query` && Object.hasOwn(queryReplies, params.action)) {
+        return wrap(queryReplies[params.action])
+      }
+      if (method === `${rpcPrefix}memory` && params.action === 'memory-binding') return wrap({ confirmed: false })
+      if (method === `${rpcPrefix}agent`) {
+        agentCalls.push(params)
+        return await replyToAgent(params)
+      }
+      unexpectedCalls.push({ method, params })
+      throw new Error(`Unexpected fixture request ${method} ${params?.action}`)
+    },
+  }
+  const sdk = synthetic({
+    Button: props => React.createElement('button', props),
+    ROUTES_AREA: 'routes',
+    host,
+  })
+  const react = synthetic({ default: React, ...React })
+  const plugin = new SourceTextModule(pluginSource, { identifier: pluginPath })
+  await plugin.link(specifier => {
+    if (specifier === 'react') return react
+    assert.equal(specifier, '@hermes/plugin-sdk')
+    return sdk
+  })
+  await plugin.evaluate()
+
+  let route
+  let dispose
+  plugin.namespace.default.register({
+    register(entry) {
+      if (entry.id === 'role-claim') route = entry
+      return () => {}
+    },
+    onDispose(disposePlugin) { dispose = disposePlugin },
+  })
+  let renderer
+  const unmount = async () => {
+    if (!renderer) return
+    await act(async () => renderer.unmount())
+    renderer = null
+  }
+  t.after(async () => {
+    await unmount()
+    dispose()
+    assert.deepEqual(unexpectedCalls, [])
+  })
+  await act(async () => { renderer = create(route.render()) })
+
+  const byLabel = label => renderer.root.findByProps({ 'aria-label': label })
+  const buttons = label => renderer.root.findAllByType('button').filter(node => node.children.join('') === label)
+  const button = label => {
+    const matches = buttons(label)
+    assert.equal(matches.length, 1, `Expected one button named ${label}`)
+    return matches[0]
+  }
+  const change = async (label, value) => {
+    const control = byLabel(label)
+    assert.ok(!control.props.disabled, `Expected ${label} to be editable`)
+    await act(async () => { await control.props.onChange({ target: { value } }) })
+  }
+  const click = async label => {
+    const control = button(label)
+    assert.ok(!control.props.disabled, `Expected ${label} to be enabled`)
+    // A deferred RPC can stay pending while the user changes the selected role.
+    await act(async () => { void control.props.onClick() })
+  }
+  const status = () => renderer.root.findAllByProps({ role: 'status' }).map(node => node.children.join('')).join('\n')
+  const visibleText = () => renderer.root.findAll(node => typeof node.type === 'string')
+    .flatMap(node => node.children.filter(child => typeof child === 'string')).join('\n')
+  const optionText = value => byLabel(`${member.profile} 的角色`).findAllByType('option')
+    .find(option => option.props.value === value).children.join('')
+
+  await change('项目 Task', taskId)
+  assert.equal(byLabel(`${member.profile} 的角色`).props.value, firstLink)
+  assert.deepEqual(agentCalls, [])
+  return { agentCalls, byLabel, button, buttons, change, click, optionText, status, unmount, visibleText }
+}
+
+const roleLabel = `${member.profile} 的角色`
+const nameLabel = `${member.profile} 的已有 Agent 名称`
+const descriptionLabel = `${member.profile} 的已有 Agent 说明`
+const promptLabel = `${member.profile} 的已有 Agent 提示词`
+const openLabel = '编辑已有 Agent'
+const saveLabel = '保存 Agent 资料'
+const retryRefreshLabel = '重试会话刷新'
+
+test('opening reads the selected Agent fresh each time', async t => {
+  let reads = 0
+  const panel = await openPanel(t, () => wrap(profile({ ...initialAgent, name: `Tencent name ${++reads}` })))
+  assert.match(panel.optionText(firstLink), /Old catalog name/)
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(nameLabel).props.value, 'Tencent name 1')
+  assert.equal(panel.byLabel(descriptionLabel).props.value, initialAgent.description)
+  assert.equal(panel.byLabel(promptLabel).props.value, initialAgent.prompt)
+  await panel.click('关闭编辑')
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(nameLabel).props.value, 'Tencent name 2')
+  assert.deepEqual(panel.agentCalls, [{ ...target, action: 'get' }, { ...target, action: 'get' }])
+})
+
+test('saving clears optional fields and preserves the selected role while refresh can be retried', async t => {
+  const updatedAgent = { ...initialAgent, name: 'Updated name', description: '', prompt: '' }
+  const panel = await openPanel(t, ({ action }) => {
+    if (action === 'get') return wrap(profile())
+    const refresh = action === 'update'
+      ? { status: 'pending', refreshed: 1, total: 2 }
+      : { status: 'refreshed', refreshed: 2, total: 2 }
+    return wrap(profile(updatedAgent, { profile_digest: 'digest-saved', refresh }))
+  })
+  await panel.click(openLabel)
+  await panel.change(nameLabel, '   ')
+  assert.equal(panel.button(saveLabel).props.disabled, true)
+  await panel.change(nameLabel, updatedAgent.name)
+  await panel.change(descriptionLabel, '')
+  await panel.change(promptLabel, '')
+  await panel.click(saveLabel)
+
+  const [, update] = panel.agentCalls
+  assert.ok(update.request_id)
+  assert.deepEqual(update, {
+    ...target,
+    action: 'update',
+    request_id: update.request_id,
+    expected_digest: 'digest-opened',
+    fields: { name: 'Updated name', description: '', prompt: '' },
+  })
+  assert.equal(panel.byLabel(roleLabel).props.value, firstLink)
+  assert.match(panel.optionText(firstLink), /Updated name/)
+  assert.match(panel.optionText(secondLink), /Reviewer in catalog/)
+  assert.equal(panel.byLabel(descriptionLabel).props.value, '')
+  assert.equal(panel.byLabel(promptLabel).props.value, '')
+  assert.match(panel.status(), /资料已保存.*1\/2.*尚待同步/)
+
+  await panel.click(retryRefreshLabel)
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get', 'update', 'refresh'])
+  assert.deepEqual(panel.agentCalls[2], { ...target, action: 'refresh' })
+  assert.match(panel.status(), /腾讯已确认刷新 2 个已绑定会话缓存/)
+  assert.equal(panel.buttons(retryRefreshLabel).length, 0)
+  assert.equal(panel.byLabel(roleLabel).props.value, firstLink)
+})
+
+test('an unsaved follow-up draft disables refresh retry until the fields are restored', async t => {
+  const savedAgent = { ...initialAgent, name: 'Saved name' }
+  const panel = await openPanel(t, ({ action }) => action === 'get'
+    ? wrap(profile())
+    : wrap(profile(savedAgent, { profile_digest: 'digest-saved', refresh: { status: 'pending', refreshed: 0, total: 1 } })))
+  await panel.click(openLabel)
+  await panel.change(nameLabel, savedAgent.name)
+  await panel.click(saveLabel)
+  assert.equal(panel.button(retryRefreshLabel).props.disabled, false)
+
+  for (const [label, savedValue] of [
+    [nameLabel, savedAgent.name],
+    [descriptionLabel, savedAgent.description],
+    [promptLabel, savedAgent.prompt],
+  ]) {
+    await panel.change(label, 'Unsaved follow-up draft')
+    assert.equal(panel.button(retryRefreshLabel).props.disabled, true, `${label} has an unsaved edit`)
+    assert.match(panel.visibleText(), /先[^\n]*(保存[^\n]*(关闭|取消)|关闭[^\n]*保存|取消[^\n]*保存)/)
+    await panel.change(label, savedValue)
+    assert.equal(panel.button(retryRefreshLabel).props.disabled, false, `${label} matches the saved profile`)
+  }
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get', 'update'])
+})
+
+test('reopening an Agent can refresh its sessions without another profile save', async t => {
+  const panel = await openPanel(t, ({ action }) => wrap(profile(initialAgent, action === 'get'
+    ? {} : { refresh: { status: 'pending', refreshed: 0, total: 1 } })))
+  await panel.click(openLabel)
+  await panel.click('刷新会话缓存')
+  assert.match(panel.status(), /尚待同步/)
+  await panel.click('关闭编辑')
+  await panel.click(openLabel)
+  await panel.click('刷新会话缓存')
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get', 'refresh', 'get', 'refresh'])
+})
+
+test('a pending save retry disables refresh retry even when the fields match the loaded profile', async t => {
+  const savedAgent = { ...initialAgent, name: 'Saved name' }
+  let saves = 0
+  const panel = await openPanel(t, ({ action }) => {
+    if (action === 'get') return wrap(profile())
+    if (++saves === 2) throw new Error('Save reply unavailable')
+    return wrap(profile(savedAgent, { profile_digest: 'digest-saved', refresh: { status: 'pending', refreshed: 0, total: 1 } }))
+  })
+  await panel.click(openLabel)
+  await panel.change(nameLabel, savedAgent.name)
+  await panel.click(saveLabel)
+  await panel.click(saveLabel)
+
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get', 'update', 'update'])
+  assert.deepEqual(panel.agentCalls[2].fields, panel.agentCalls[1].fields)
+  assert.equal(panel.button('重试保存').props.disabled, false)
+  assert.equal(panel.button(retryRefreshLabel).props.disabled, true)
+  assert.match(panel.status(), /Save reply unavailable.*重试保存/)
+})
+
+test('another owner’s profile is visible with all edit controls disabled', async t => {
+  const panel = await openPanel(t, () => wrap(profile(initialAgent, { editable: false })))
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(nameLabel).props.value, initialAgent.name)
+  for (const label of [nameLabel, descriptionLabel, promptLabel]) {
+    assert.equal(panel.byLabel(label).props.disabled, true)
+  }
+  assert.equal(panel.button(saveLabel).props.disabled, true)
+  assert.equal(panel.button('插入公共记忆维护说明').props.disabled, true)
+  assert.match(panel.status(), /当前以只读方式显示/)
+  assert.deepEqual(panel.agentCalls, [{ ...target, action: 'get' }])
+})
+
+test('a failed save retains the update identity and draft for an explicit retry', async t => {
+  let updates = 0
+  const updatedAgent = { ...initialAgent, name: 'Retried name' }
+  const panel = await openPanel(t, ({ action }) => {
+    if (action === 'get') return wrap(profile())
+    if (++updates === 1) throw new Error('Save reply unavailable')
+    return wrap(profile(updatedAgent, {
+      profile_digest: 'digest-saved',
+      refresh: { status: 'no_sessions', refreshed: 0, total: 0 },
+    }))
+  })
+  await panel.click(openLabel)
+  await panel.change(nameLabel, updatedAgent.name)
+  await panel.click(saveLabel)
+  assert.match(panel.status(), /Save reply unavailable.*重试保存/)
+  assert.equal(panel.byLabel(nameLabel).props.value, updatedAgent.name)
+  assert.equal(panel.byLabel(nameLabel).props.disabled, true)
+  await panel.click('重试保存')
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get', 'update', 'update'])
+  assert.ok(panel.agentCalls[1].request_id)
+  assert.deepEqual(panel.agentCalls[2], panel.agentCalls[1])
+  assert.match(panel.status(), /资料已保存.*未发现已绑定会话/)
+})
+
+test('a role change discards a pending read from the old role', async t => {
+  const late = deferred()
+  const reviewer = { ...initialAgent, agent_id: secondAgent, name: 'Fresh reviewer' }
+  const panel = await openPanel(t, params => params.task_link_id === firstLink ? late.promise : wrap(profile(reviewer)))
+  await panel.click(openLabel)
+  assert.match(panel.status(), /正在读取腾讯 Agent/)
+  await panel.change(roleLabel, secondLink)
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(nameLabel).props.value, reviewer.name)
+  await act(async () => { late.resolve(wrap(profile())) })
+  assert.equal(panel.byLabel(roleLabel).props.value, secondLink)
+  assert.equal(panel.byLabel(nameLabel).props.value, reviewer.name)
+  assert.deepEqual(panel.agentCalls, [
+    { ...target, action: 'get' },
+    { ...target, action: 'get', task_link_id: secondLink },
+  ])
+})
+
+test('a role change discards a pending save result before it can update the catalog', async t => {
+  const late = deferred()
+  const panel = await openPanel(t, ({ action }) => action === 'get' ? wrap(profile()) : late.promise)
+  await panel.click(openLabel)
+  await panel.change(nameLabel, 'Late save')
+  await panel.click(saveLabel)
+  assert.match(panel.status(), /正在保存腾讯 Agent/)
+  await panel.change(roleLabel, secondLink)
+  await act(async () => {
+    late.resolve(wrap(profile({ ...initialAgent, name: 'Late save' }, { refresh: { status: 'no_sessions' } })))
+  })
+  assert.equal(panel.byLabel(roleLabel).props.value, secondLink)
+  assert.match(panel.optionText(firstLink), /Old catalog name/)
+  assert.equal(panel.buttons(openLabel).length, 1)
+})
+
+test('unmounting the panel invalidates a pending editor result', async t => {
+  const late = deferred()
+  const panel = await openPanel(t, () => late.promise)
+  await panel.click(openLabel)
+  assert.equal(panel.agentCalls.length, 1)
+  await panel.unmount()
+  let applied = false
+  await act(async () => {
+    late.resolve({
+      get agent() {
+        applied = true
+        return initialAgent
+      },
+      profile_digest: 'digest-opened',
+      editable: true,
+    })
+  })
+  assert.equal(applied, false)
+})

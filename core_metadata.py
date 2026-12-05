@@ -80,6 +80,19 @@ def get_agent(config: dict, agent_id: str) -> dict:
     return post_meta(config, "agent/get", {"agent_id": agent_id})
 
 
+def update_agent(config: dict, agent_id: str, fields: dict) -> dict:
+    if not isinstance(fields, dict) or not fields or set(fields) - {"name", "description", "prompt"}:
+        raise ValueError("only Agent profile fields can be edited")
+    if any(not isinstance(value, str) for value in fields.values()):
+        raise ValueError("Agent profile fields must be strings")
+    if "name" in fields and not fields["name"].strip():
+        raise ValueError("Agent name is required")
+    result = post_meta(config, "agent/update", {"agent_id": agent_id, **fields})
+    if result.get("agent_id") != agent_id:
+        raise MetadataError("Agent update returned a different identity")
+    return result
+
+
 def _require_stable_id(data: dict, keys: tuple[str, ...], object_name: str) -> dict:
     if not isinstance(data, dict) or not any(
         isinstance(data.get(key), str) and data[key].strip()

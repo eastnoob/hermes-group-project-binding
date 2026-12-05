@@ -142,6 +142,34 @@ def main():
             self.assertEqual(result["scope"]["shared_memory_policy"], expected_policy)
             self.assertEqual(self.assert_scope_committed()["shared_memory_policy"], expected_policy)
 
+        def test_owner_rpc_edits_existing_native_profile_without_rebinding(self):
+            self.config['userId']='probe-owner'
+            self.plugin.dynamic_catalog=lambda _config:[{
+                'team':{'team_id':'probe-team','status':'active'},
+                'tasks':[{'task_id':'probe-task','team_id':'probe-team','status':'running'}],
+            }]
+            profile_module=importlib.import_module(self.plugin.__name__+'.agent_profiles')
+            agent={'agent_id':'probe-agent','team_id':'probe-team','owner_user_id':'probe-owner',
+                'status':'active','visibility':'private','name':'Old','description':'Before','prompt':'Before prompt'}
+            profile_module.list_task_agents=lambda *a:[{'id':'probe-role','task_id':'probe-task','agent_id':'probe-agent','status':'active'}]
+            profile_module.get_agent=lambda *a:deepcopy(agent)
+            def update(_config,agent_id,fields):
+                self.assertEqual(agent_id,'probe-agent')
+                agent.update(fields)
+                return deepcopy(agent)
+            profile_module.update_agent=update
+            target={'room_id':self.room_id,'team_id':'probe-team','task_id':'probe-task',
+                'member_id':self.member_id,'task_link_id':'probe-role'}
+            before=self.state()
+            view=self.plugin.group_binding_agent_rpc({**target,'action':'get'},session_id=self.session_id)
+            result=self.plugin.group_binding_agent_rpc({**target,'action':'update','request_id':'probe-edit',
+                'expected_digest':view['profile_digest'],'fields':{'name':'Updated','description':'','prompt':'New administrator duties'}},session_id=self.session_id)
+            self.assertEqual(result['save_status'],'saved')
+            self.assertEqual(result['agent']['prompt'],'New administrator duties')
+            self.assertEqual(agent['visibility'],'private')
+            self.assertEqual(self.state(),before)
+            self.assertEqual(result['refresh']['status'],'pending')
+
         def test_activation_writes_a_distinct_native_context_event(self):
             activated = deepcopy(self.scope)
             asset_id = "chat_memory-probe-team-probe-source"

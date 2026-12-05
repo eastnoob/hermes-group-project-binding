@@ -72,6 +72,51 @@ credentials or routing headers.
 When using the WebApp form, choose the shared Chat Memory before or after the
 Task; changing the Task keeps the selected asset in the proposal.
 
+## Edit an existing Agent
+
+In **角色认领**, select a TaskAgent role and click **编辑已有 Agent**. The editor
+reads the current Tencent profile and lets its owner change the name,
+description and prompt, including clearing optional text. The same Agent ID,
+Task links, visibility, memory and project binding are retained. The Hermes
+room owner must also own the Tencent Agent to save; otherwise it is read-only.
+These are Agent-wide fields and affect other Tasks/rooms using that Agent.
+
+**插入公共记忆维护说明** adds a conditional administrator instruction to the
+draft. Review and save it explicitly. Profile text does not grant write access;
+the current room's administrator setting and backend validation remain decisive.
+
+Tencent MemoryProxy injects these native profile fields into model context.
+After save, the plugin calls Tencent's native session cache refresh for known
+bound conversations, without changing conversation IDs or creating extra prompt
+copies. The UI reports profile save separately from cache refresh. Cold/missing
+sessions and refresh errors remain pending; **重试会话刷新** retries only refresh.
+After reopening the editor, **刷新会话缓存** remains available without another
+profile write. Save or discard any draft before refreshing. A refresh response
+is a native Proxy acknowledgement, not proof that a model has read the profile.
+Other clients' sessions are outside the plugin's binding inventory and may need
+their own native sync. This does not change a request already in progress.
+
+Refresh reuses `memoryWriter.bridgeEndpoint` as the Proxy origin and the
+`hermes` Agent source. If the deployment uses another origin/source or a Proxy
+access gate, configure the optional external settings below; credentials never
+go to the browser or the model:
+
+```json
+{
+  "agentProfiles": {
+    "proxyEndpoint": "http://tdai-proxy:8096",
+    "agentSource": "hermes",
+    "proxyTokenFile": "/run/secrets/optional-proxy-access-token"
+  }
+}
+```
+
+Concurrent plugin edits and their cache refreshes are serialized for the same
+Agent across host processes, and edits are checked against the opened profile
+digest. Tencent's metadata API has no atomic version precondition, so this is
+not a cross-client compare-and-swap guarantee. An unknown update result is read
+back and reconciled; retries never blindly reapply an older edit.
+
 ## Public memory administrator
 
 In the confirmed room, open **公共记忆管理员**, choose one current group Agent,
