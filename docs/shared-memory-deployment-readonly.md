@@ -40,7 +40,7 @@ reload_gateway_plugins(
 发布瞬间的只读active-work检查可直接执行以下命令，仅输出计数，不输出session或消息内容：
 
 ```sh
-docker exec -i -w /opt/hermes agent-hermes-1 /opt/hermes/.venv/bin/python - <<'PY'
+docker exec -i -u 10000 -e HERMES_HOME=/opt/data -w /opt/hermes agent-hermes-1 /opt/hermes/.venv/bin/python - <<'PY'
 import json
 from pathlib import Path
 from gateway.control_socket import query_gateway_control
@@ -107,6 +107,7 @@ if not token:
 token_dir = Path('/srv/agent/hermes-data/plugin-secrets/hermes-group-project-binding')
 token_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
 os.chmod(token_dir, 0o700)
+os.chown(token_dir, 10000, 10000)
 token_path = token_dir / 'native-writer.token'
 if token_path.exists():
     if not hmac.compare_digest(token_path.read_bytes().strip(), token):
@@ -118,6 +119,7 @@ else:
         target.flush()
         os.fsync(target.fileno())
 os.chmod(token_path, 0o600)
+os.chown(token_path, 10000, 10000)
 
 base = Path('/srv/agent/hermes-data')
 homes = [base] + sorted(p for p in (base / 'profiles').iterdir() if p.is_dir() and not p.name.startswith('.'))
@@ -126,6 +128,8 @@ for home in homes:
     if not options_path.exists():
         continue
     options = json.loads(options_path.read_text())
+    package_owner = options_path.parent.stat()
+    options_mode = options_path.stat().st_mode & 0o777
     writer = dict(options.get('memoryWriter') or {})
     writer.update(serviceTokenFile='/opt/data/plugin-secrets/hermes-group-project-binding/native-writer.token',
                   bridgeEndpoint='http://tdai-proxy:8096')
@@ -138,6 +142,8 @@ for home in homes:
             target.flush()
             os.fsync(target.fileno())
         os.replace(temporary, options_path)
+        os.chown(options_path, package_owner.st_uid, package_owner.st_gid)
+        os.chmod(options_path, options_mode)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -145,6 +151,37 @@ print(json.dumps({'writer_tokenfile_configured': True, 'credential_value_logged'
 ```
 
 tokenfile路径使用容器实际可见的 `/opt/data`。测试宿主只读/写入凭据仍各有自己的配置来源，不能把writer token覆盖到 `memoryStatus.coreServiceToken`，也不能把捕获的字节打印到审计输出。上述配置合并应由root统一执行，并在容器内验证tokenfile可读；此文档不声明已配置生产writer。
+
+## 部署现场追加：实际进程用户与rendezvous
+
+后续部署协作的只读诊断确认，dashboard进程276以UID10000运行，监听9119；gateway进程297也由该运行用户服务。`docker exec` 默认root虽然可查询gateway控制socket，却把backend rendezvous定位到 `/root/.local/state/hermes/gateway-locks`，该处没有serve记录，导致 `notify_serve_backend` 返回None。
+
+使用 `docker exec -u 10000 -e HERMES_HOME=/opt/data` 后，真实serve记录位于 `/opt/data/.local/state/hermes/gateway-locks/host-serve.json`，记录PID276，token一致性检查为true，`_serve_backend_record()`能够发现它。该诊断只输出进程用户、路径、PID与布尔值，没有输出token，也没有由审计者执行reload。前面的控制与backend操作示例应在UID10000下执行。
+
+宿主root写入外置writer token时必须把末级目录设为10000:10000/0700、文件设为10000:10000/0600，并确认上层 `plugin-secrets` 可供UID10000穿越。仅设置0600但保留root属主会令实际插件无法读取。部署程序对payload和options的原子替换也要使用package目录属主；不能依据已被root替换过的options文件属主继续复制错误。上述示例已增加属主与原有mode保持。这是现场纠正的部署要求，实际发布结果由独立发布记录说明。
+
+后续实际调用又确认，本部署dashboard启用了cookie登录门禁。即使UID正确、rendezvous记录与token一致，`notify_serve_backend` 使用的 `X-Hermes-Session-Token` 仍收到401（`reason=no_cookie`、`error=unauthenticated`），helper吞掉HTTP错误后返回None。`dashboard_auth/middleware.py:180–194` 只让已注册的 `session-token` provider验证此header；内部rendezvous token不自动成为这个部署provider的会话。因此此环境不能把该helper作为确定可用的后端热重载通路，也不能把None记为激活成功。实际route的正常响应仍是 `{ok: true, activation: <dict或None>}`，见 `web_routers/dashboard_ui.py:308–332`。
+
+有主机维护授权的operator可以使用现有s6服务对dashboard做针对性重启，保持既有认证配置。只读现场查明服务为 `/run/service/dashboard`，由s6-supervise PID30监护；启动定义在 `/etc/s6-overlay/s6-rc.d/dashboard/run`，将HOME设为 `/opt/data` 并以hermes用户运行。fresh active-work空闲检查后，operator命令为：
+
+```sh
+docker exec -u 0 agent-hermes-1 /command/s6-svc -wr -T 30000 -r /run/service/dashboard
+```
+
+`/command/s6-svc` 是实际二进制路径；不在当前exec的PATH。`-r`重启受监护进程、`-wr`等候进程启动/重启，仍须另读公开 `/api/status` 验证HTTP ready并记录旧/新PID。这里只记录维护路径，不声明审计者执行过重启。
+
+桌面同步可以由同一UID10000的operator直接调用WebApp reconcile路由使用的官方函数，无需改动HTTP认证：
+
+```python
+from pathlib import Path
+from hermes_cli.desktop_plugin_halves import reconcile_desktop_halves_report
+from hermes_cli.desktop_plugin_install import desktop_plugins_root
+report = reconcile_desktop_halves_report(Path('/opt/data'), desktop_plugins_root())
+```
+
+同步前备份整个desktop-plugins目录，因为该官方函数遍历所有半包；同步后核对目标plugin.js的发布hash与 `.hermes-package.json` 的source路径。gateway热重载、dashboard重启、桌面同步与新session工具注册是不同的验收事项，应在发布证据分别记录。
+
+本次正式operator同步还遇到旧桌面目标目录由UID0持有，UID10000运行的官方同步删除旧树时返回 `Errno 39`。root仅修正已知目标目录、入口 `plugin.js` 和marker `.hermes-package.json` 三个路径的属主为10000，再重试官方同步成功。最终只读核查确认三者均为UID10000，入口SHA-256为 `6ce8a68665aa383e5bb5ab182071aa4a63533b9e907ecf2f41c68be7a338ab1e`，marker source为 `/opt/data/plugins/hermes-group-project-binding/desktop`。该现场问题说明只核对后端包属主还不足以保证桌面同步成功；实际结果见 [shared-memory-deployment-final.json](shared-memory-deployment-final.json)。审计者未执行这些属主修正或同步操作。
 
 ## groups.state 与 groups.context 的实际宿主契约
 
