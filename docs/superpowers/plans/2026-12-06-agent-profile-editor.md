@@ -44,6 +44,6 @@
 
 - [x] Add editor with fresh read, immutable target snapshot, stale-response epochs, save/cancel and retry refresh. Reuse the current SDK and styling.
 - [x] Verify opening, saving, clearing, read-only, errors and changing selection with real rendered UI; confirm existing binding remains selected.
-- [ ] Run full Python regressions, JS syntax, host RPC and final independent review; fix important findings and verify them.
-- [ ] Version, commit and push the existing feature branch; back up and deploy to current installed profiles with an idle-window host reload and official desktop reconciliation.
-- [ ] Verify hashes, registration and service health; report limits of isolated versus user-session validation.
+- [x] Run full Python regressions, JS syntax, host RPC and final independent review; fix important findings and verify them.
+- [x] Version, commit and push the existing feature branch; back up and deploy to current installed profiles with an idle-window host reload and official desktop reconciliation.
+- [x] Verify hashes, registration and service health; report limits of isolated versus user-session validation.
