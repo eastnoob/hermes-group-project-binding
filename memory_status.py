@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import contextmanager
+import contextvars
 import json
+import os
 from pathlib import Path
 import re
 import threading
 import time
 from typing import Any, Mapping
+import uuid
 
 
 STATUS_VALUES = frozenset(
@@ -52,6 +56,8 @@ def public_status_rows(
             "created_at": row.get("created_at"),
             "updated_at": row.get("updated_at"),
             "panel_only": bool(row.get("panel_only", False)),
+            "notice_status": row.get("notice_status", "pending"),
+            "notice_error_code": row.get("notice_error_code"),
         }
         if include_previews:
             item["notice_previews"] = [
@@ -151,6 +157,7 @@ class MemoryStatusCoordinator:
         self._baselines: dict[MemoryObservationKey, tuple[Any, float]] = {}
         self._baseline_errors: dict[MemoryObservationKey, tuple[str, float]] = {}
         self._finalized_groups: set[tuple[str, int, int, str]] = set()
+        self._lock = threading.RLock()
 
     @staticmethod
     def _group_key(context: TurnObservationContext) -> tuple[str, int, int, str]:
@@ -180,6 +187,10 @@ class MemoryStatusCoordinator:
         ]
 
     def observe(self, context: TurnObservationContext) -> str | None:
+        with self._lock:
+            return self._observe(context)
+
+    def _observe(self, context: TurnObservationContext) -> str | None:
         if (
             context.surface != "bot_room"
             or not context.room_id
@@ -215,18 +226,13 @@ class MemoryStatusCoordinator:
             and row["key"].get("source_event_seq") == context.source_event_seq
             and row["key"].get("binding_revision") == context.binding_revision
         ]
-        if rows:
-            self._groups[group_key] = context
-            message_id = next((row.get("message_id") for row in rows if row.get("message_id")), None)
-            self._message_ids[group_key] = message_id
-            return message_id
-
-        message_id = None
-        if self.notifier is not None:
+        message_id = next((row.get("message_id") for row in rows if row.get("message_id")), None)
+        if not rows and self.notifier is not None:
             message_id = self.notifier.begin(context, tuple(context.expected_member_ids))
         self._groups[group_key] = context
         self._message_ids[group_key] = message_id
         panel_only = self.notifier is None
+        # Establish the complete expected set before a fast poller can finish.
         for member_id in context.expected_member_ids:
             scope = dict(context.scopes.get(member_id) or {})
             key = self._key(context, member_id)
@@ -236,6 +242,10 @@ class MemoryStatusCoordinator:
                 message_id=message_id,
                 scope=scope,
             )
+        for member_id in context.expected_member_ids:
+            key = self._key(context, member_id)
+            if self.store.get(key)["status"] in TERMINAL_STATES:
+                continue
             baseline_error_entry = self._baseline_errors.pop(key, None)
             baseline_entry = self._baselines.pop(key, None)
             if baseline_error_entry is not None:
@@ -245,9 +255,14 @@ class MemoryStatusCoordinator:
             else:
                 baseline = baseline_entry[0] if baseline_entry is not None else None
                 self._start_poll(context, member_id, baseline)
+        self._finalize_if_ready(context)
         return message_id
 
     def prepare(self, context: TurnObservationContext) -> None:
+        with self._lock:
+            self._prepare(context)
+
+    def _prepare(self, context: TurnObservationContext) -> None:
         """Capture pre-turn L1 baselines before the extractor can run."""
         if (
             context.surface != "bot_room"
@@ -344,7 +359,8 @@ class MemoryStatusCoordinator:
             finally:
                 self._polling.pop(key, None)
 
-        worker = threading.Thread(target=run, name="memory-status-poll", daemon=True)
+        caller_context = contextvars.copy_context()
+        worker = threading.Thread(target=caller_context.run, args=(run,), name="memory-status-poll", daemon=True)
         self._polling[key] = worker
         worker.start()
 
@@ -354,6 +370,10 @@ class MemoryStatusCoordinator:
         return sum(1 for row in rows if row["status"] not in TERMINAL_STATES)
 
     def complete(self, key: MemoryObservationKey, result, *, late: bool = False) -> dict[str, Any]:
+        with self._lock:
+            return self._complete(key, result, late=late)
+
+    def _complete(self, key: MemoryObservationKey, result, *, late: bool = False) -> dict[str, Any]:
         if late:
             existing = self.store.get(key)
             if existing is not None and existing["status"] in TERMINAL_STATES:
@@ -379,6 +399,14 @@ class MemoryStatusCoordinator:
         context = self._groups.get(group_key)
         if context is None or self.notifier is None:
             return row
+        self._finalize_if_ready(context)
+        return row
+
+    def _finalize_if_ready(self, context: TurnObservationContext) -> None:
+        group_key = self._group_key(context)
+        if self.notifier is None or group_key not in self._groups:
+            return
+        key = self._key(context, context.expected_member_ids[0])
         rows = self.store.snapshot(key.room_id, limit=self.store.max_entries)
         member_rows = [
             candidate for candidate in rows
@@ -386,15 +414,25 @@ class MemoryStatusCoordinator:
             and candidate["key"].get("source_event_seq") == key.source_event_seq
             and candidate["key"].get("binding_revision") == key.binding_revision
         ]
-        if member_rows and all(candidate["status"] in TERMINAL_STATES for candidate in member_rows):
+        present = {candidate["key"]["member_id"] for candidate in member_rows}
+        if (set(context.expected_member_ids).issubset(present)
+                and all(candidate["status"] in TERMINAL_STATES for candidate in member_rows)):
+            token = self.store.claim_notice(context)
+            if token is None:
+                self._groups.pop(group_key, None)
+                self._message_ids.pop(group_key, None)
+                return
             self._finalized_groups.add(group_key)
             try:
-                self.notifier.finalize(context, member_rows, late=False)
+                try:
+                    delivery = self.notifier.finalize(context, member_rows, late=False)
+                except Exception:
+                    delivery = {"status": "failed", "error_code": "memory_notice_error"}
+                self.store.finish_notice(context, token, delivery)
             finally:
                 self._groups.pop(group_key, None)
                 self._message_ids.pop(group_key, None)
                 self._finalized_groups.discard(group_key)
-        return row
 
 
 class MemoryStatusNotifier:
@@ -451,21 +489,22 @@ class MemoryStatusNotifier:
             detailed.append(f"{member} · {text}" if text else f"{member} 1 条")
         return "🧠 L1 已写入：" + "；".join(detailed) if detailed else None
 
-    def finalize(self, context: TurnObservationContext, statuses: list[dict[str, Any]], *, late: bool = False) -> None:
+    def finalize(self, context: TurnObservationContext, statuses: list[dict[str, Any]], *, late: bool = False) -> dict:
         if late:
-            return
+            return {"status": "silent"}
         if not self.capability.get("enabled") or not self.capability.get("editable"):
-            return
+            return {"status": "disabled"}
         text = self._summary(statuses)
         if not text:
-            return
+            return {"status": "silent"}
         try:
             handle = self._post_message(text)
         except Exception:
-            self.capability["editable"] = False
-            return
+            return {"status": "failed", "error_code": "memory_notice_error"}
         if handle is None or getattr(handle, "ok", True) is False:
-            self.capability["editable"] = False
+            return {"status": "unknown" if getattr(handle, "pending", False) else "failed",
+                    "error_code": str(getattr(handle, "error", "memory_notice_error"))[:128]}
+        return {"status": "sent", "message_id": getattr(handle, "message_id", None)}
 
 
 class MemoryStatusStore:
@@ -489,16 +528,49 @@ class MemoryStatusStore:
         self.ttl_seconds = float(ttl_seconds)
         self._lock = threading.RLock()
         self._records: dict[str, dict[str, Any]] = {}
-        self._load()
+        self._transaction_depth = 0
+        with self._transaction():
+            pass
+
+    @contextmanager
+    def _transaction(self):
+        """Serialize profile/process writers, refreshing stale caches under the lock."""
+        with self._lock:
+            if self._transaction_depth:
+                yield
+                return
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = self.path.with_name(self.path.name + ".lock")
+            with lock_path.open("a+b") as lock_file:
+                if os.name == "nt":
+                    import msvcrt
+                    # Windows permits locking beyond EOF. Initializing a byte
+                    # before locking races a different process holding its lock.
+                    lock_file.seek(0)
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                self._transaction_depth = 1
+                try:
+                    self._load()
+                    yield
+                finally:
+                    self._transaction_depth = 0
+                    if os.name == "nt":
+                        lock_file.seek(0)
+                        msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+                    else:
+                        fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
     def _load(self) -> None:
+        self._records = {}
         if not self.path.exists():
             return
         valid: list[dict[str, Any]] = []
-        try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return
+        # A transient read failure must not turn the next mutation into an
+        # overwrite from an empty cache. The caller records the I/O failure.
+        lines = self.path.read_text(encoding="utf-8").splitlines()
         for line in lines:
             try:
                 row = json.loads(line)
@@ -547,21 +619,41 @@ class MemoryStatusStore:
             "message_id": str(row["message_id"]) if row.get("message_id") else None,
             "panel_only": bool(row.get("panel_only", False)),
             "notice_previews": previews[:3],
+            "notice_status": str(row.get("notice_status", "pending"))[:32],
+            "notice_token": str(row.get("notice_token") or "")[:64],
+            "notice_error_code": str(row.get("notice_error_code") or "")[:128] or None,
+            "notice_message_id": str(row.get("notice_message_id") or "")[:256] or None,
         }
 
     def _persist(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         rows = sorted(self._records.values(), key=lambda row: row["updated_at"])
-        temporary = self.path.with_name(self.path.name + ".tmp")
+        temporary = self.path.with_name(self.path.name + "." + uuid.uuid4().hex + ".tmp")
         body = "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows)
-        temporary.write_text(body, encoding="utf-8")
-        temporary.replace(self.path)
+        try:
+            with temporary.open("w", encoding="utf-8") as output:
+                output.write(body)
+                output.flush()
+                os.fsync(output.fileno())
+            # Windows indexers can briefly deny replacement even with our own
+            # writer lock held. Keep the previous file intact while retrying.
+            replace_deadline = time.monotonic() + 1.0
+            while True:
+                try:
+                    temporary.replace(self.path)
+                    break
+                except PermissionError:
+                    if os.name != "nt" or time.monotonic() >= replace_deadline:
+                        raise
+                    time.sleep(0.02)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def _record(self, key: MemoryObservationKey) -> dict[str, Any] | None:
         return self._records.get(key.storage_key())
 
     def get(self, key: MemoryObservationKey) -> dict[str, Any] | None:
-        with self._lock:
+        with self._transaction():
             row = self._record(key)
             return dict(row) if row is not None else None
 
@@ -598,7 +690,7 @@ class MemoryStatusStore:
     ) -> dict[str, Any]:
         """Create an observation if absent; ignored content args protect against accidental persistence."""
         del source_text, memory_body
-        with self._lock:
+        with self._transaction():
             now = float(self.clock())
             changed = self._prune(now) > 0
             storage_key = key.storage_key()
@@ -648,7 +740,7 @@ class MemoryStatusStore:
     ) -> dict[str, Any]:
         if status not in STATUS_VALUES:
             raise ValueError(f"unknown memory status: {status}")
-        with self._lock:
+        with self._transaction():
             row = self._record(key)
             if row is None:
                 self.begin(key)
@@ -676,7 +768,7 @@ class MemoryStatusStore:
             return dict(row)
 
     def snapshot(self, room_id: str | None = None, *, limit: int = 50) -> list[dict[str, Any]]:
-        with self._lock:
+        with self._transaction():
             changed = self._prune(float(self.clock()))
             if changed:
                 self._persist()
@@ -687,8 +779,44 @@ class MemoryStatusStore:
             return [dict(row) for row in rows[: max(0, int(limit))]]
 
     def expire(self) -> int:
-        with self._lock:
+        with self._transaction():
             removed = self._prune(float(self.clock()))
             if removed:
                 self._persist()
             return removed
+
+    def _notice_rows(self, context: TurnObservationContext) -> list[dict[str, Any]]:
+        return [row for row in self._records.values()
+                if row["key"].get("room_id") == context.room_id
+                and row["key"].get("authority_epoch") == context.authority_epoch
+                and row["key"].get("source_event_seq") == context.source_event_seq
+                and row["key"].get("binding_revision") == context.binding_revision]
+
+    def claim_notice(self, context: TurnObservationContext) -> str | None:
+        """Claim one delivery across profiles; ambiguous outcomes are never blindly resent."""
+        with self._transaction():
+            rows = self._notice_rows(context)
+            present = {row["key"]["member_id"] for row in rows}
+            if not set(context.expected_member_ids).issubset(present):
+                return None
+            if any(row["status"] not in TERMINAL_STATES for row in rows):
+                return None
+            if any(row.get("notice_status", "pending") != "pending" for row in rows):
+                return None
+            token = uuid.uuid4().hex
+            for row in rows:
+                row["notice_status"] = "sending"
+                row["notice_token"] = token
+            self._persist()
+            return token
+
+    def finish_notice(self, context: TurnObservationContext, token: str, delivery: dict | None) -> None:
+        delivery = delivery or {"status": "unknown", "error_code": "memory_notice_outcome_missing"}
+        with self._transaction():
+            for row in self._notice_rows(context):
+                if row.get("notice_token") != token:
+                    continue
+                row["notice_status"] = str(delivery.get("status") or "unknown")[:32]
+                row["notice_error_code"] = str(delivery.get("error_code") or "")[:128] or None
+                row["notice_message_id"] = str(delivery.get("message_id") or "")[:256] or None
+            self._persist()

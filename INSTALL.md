@@ -11,6 +11,33 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.11 adds administrator Agent saves and repairs memory notices. Also
+update the supported `desktop-plugins/hermes-group-project-binding/plugin.js`
+surface from the same commit. Restart or use the host's supported plugin reload
+after replacing the backend. Verify `group_shared_memory_save` and
+`group_shared_memory_status` are available in participating profiles; Hermes
+enables new plugin toolsets by default, unless the owner explicitly disables
+them. The toolset is named `group_shared_memory`. Start a new group session
+after reload: the host applies tool and system prompt changes to new sessions.
+
+Public saves require the backend's existing Core service credential and a
+reachable read-only Bridge endpoint. Configure these outside GitHub:
+
+```json
+{
+  "memoryWriter": {
+    "serviceTokenFile": "/run/secrets/memory-core-service-token",
+    "bridgeEndpoint": "http://tdai-proxy:8096"
+  }
+}
+```
+
+The external `memoryStatus.coreServiceToken` or
+`MEMORY_STATUS_CORE_SERVICE_TOKEN` can also supply the native data credential.
+Do not copy it into the plugin source or expose it to the model. Changing this
+configuration alone does not select an administrator: the room owner selects
+one current Agent in the confirmed project's **公共记忆管理员** panel.
+
 The optional memory-status source is configured outside this repository through
 the external project options file or environment:
 
@@ -30,3 +57,9 @@ passes. Notices are write-triggered: no-change, processing, unknown, and failed
 turns stay silent in chat while remaining visible in the WebApp panel. If the
 Core source or post capability is unavailable, the WebApp panel remains the
 source of truth.
+
+Back up external configuration and bindings before replacing the plugin. The
+rollback checkpoint is `checkpoint/2026-12-05-before-shared-memory-fix`
+(`fe7f9dd5ad04f462a9fef8f120ea06fd1bcca787`). Code rollback preserves newly
+created public content; use a separate configuration/binding backup to undo
+asset allocation. See `docs/shared-memory-release.md` for scope and recovery.

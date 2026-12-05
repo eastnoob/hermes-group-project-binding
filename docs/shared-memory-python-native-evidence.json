@@ -1,0 +1,238 @@
+[
+  {
+    "result": "verified",
+    "checked_at_utc": "2026-12-05T22:01:44Z",
+    "run_id": "python-adapter-1796507664",
+    "team_id": "team-vn2mv2sizi",
+    "task_id": "task-vn2nw3025a",
+    "source_agent_id": "agt-vogyh560f6",
+    "asset_id": "chat_memory-team-vn2mv2sizi-agt-vogyh560f6",
+    "accepted_ids": [
+      "msg-e1429a2c5ae645ff9eab651a645d6597"
+    ],
+    "extraction_record_ids": [
+      "m_1796508097867_bfa0e06e"
+    ],
+    "common_record_ids": [
+      "m_1796508097867_bfa0e06e"
+    ],
+    "members": {
+      "consumer-1": {
+        "verified": true,
+        "record_ids": [
+          "m_1796508097867_bfa0e06e"
+        ],
+        "http_status": 200
+      },
+      "consumer-2": {
+        "verified": true,
+        "record_ids": [
+          "m_1796508097867_bfa0e06e"
+        ],
+        "http_status": 200
+      },
+      "consumer-3": {
+        "verified": true,
+        "record_ids": [
+          "m_1796508097867_bfa0e06e"
+        ],
+        "http_status": 200
+      },
+      "consumer-4": {
+        "verified": true,
+        "record_ids": [
+          "m_1796508097867_bfa0e06e"
+        ],
+        "http_status": 200
+      }
+    },
+    "ensure_reused_source": true,
+    "recovered_preparing_source": true,
+    "request_replay_single_l0": true,
+    "reconcile_real_l0": true,
+    "native_task_preserved": true,
+    "real_bridge_isolated_sessions": true,
+    "native_activation_idempotent": true,
+    "activation_preserved_existing_assets": true,
+    "activated_bound_agent_ids": [
+      "agt-vn2mava67w",
+      "agt-vn2msyp8br",
+      "agt-vn2ng09yok",
+      "agt-vn2nx6m6z0"
+    ],
+    "fixed_assets_after_activation": {
+      "agt-vn2mava67w": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2mava67w",
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ],
+      "agt-vn2msyp8br": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2msyp8br",
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ],
+      "agt-vn2ng09yok": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vn2ng09yok",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ],
+      "agt-vn2nx6m6z0": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vn2nx6m6z0",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ]
+    },
+    "module_sha256": {
+      "__init__.py": "233397dfbd1e86e1fa0b8368946e41b3d5bf4634c0c66d765cdb9c2673548897",
+      "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+      "core_metadata.py": "8d5d7caa921d78d6a783c7a835d13b55916366df0b87ddbc10bca8ef61d1dbc6",
+      "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+      "memory_management.py": "afa8886d70e753935e1d34fbe205b3c35f479623e08f8025480c968d420551c7",
+      "memory_status.py": "1cc68b87457271544ca4da1d38d251389b0e2829f4a2be146bda4f9319193e01",
+      "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+      "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+      "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+      "shared_memory_access.py": "ceffea9b5e9c896771c13a2227aa9ecc00f9cf9732c9c53c122baf0fca9545cd",
+      "shared_memory_activation.py": "2eb05b8b787e8a1f3b155139b414672c3b17ed367e36cc781d4987875acf401a",
+      "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+      "shared_memory_source.py": "4694c36d99d6826a932cfc2ef975b276c422962d5bbd3d356881ef275096c176",
+      "shared_memory_tools.py": "817b30a0ce0b2dae879ddf69fecdddb9a3437db7fd5406fe39fbca51ad66b5d5"
+    },
+    "resources_retained": true,
+    "test_state_path": "/tmp/hermes-native-python-adapter-audit/source-state/state.json"
+  },
+  {
+    "progress": "python_source_ready",
+    "source_agent_id": "agt-vogyh560f6",
+    "asset_id": "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+  },
+  {
+    "progress": "python_ingestion_and_reconcile_passed",
+    "accepted_ids": [
+      "msg-9cb584955f8a4c88b194482ff019ba0f"
+    ]
+  },
+  {
+    "progress": "python_activation_passed",
+    "asset_id": "chat_memory-team-vn2mv2sizi-agt-vogyh560f6",
+    "consumer_count": 4
+  },
+  {
+    "result": "verified",
+    "checked_at_utc": "2026-12-05T22:20:32Z",
+    "run_id": "python-adapter-1796507664",
+    "team_id": "team-vn2mv2sizi",
+    "task_id": "task-vn2nw3025a",
+    "source_agent_id": "agt-vogyh560f6",
+    "asset_id": "chat_memory-team-vn2mv2sizi-agt-vogyh560f6",
+    "request_id": "python-adapter-1796507664-save-2c5f4060b1de24d7",
+    "new_native_submission": true,
+    "accepted_ids": [
+      "msg-9cb584955f8a4c88b194482ff019ba0f"
+    ],
+    "extraction_record_ids": [
+      "m_1796509224718_f57dcb86"
+    ],
+    "common_record_ids": [
+      "m_1796509224718_f57dcb86"
+    ],
+    "members": {
+      "consumer-1": {
+        "verified": true,
+        "record_ids": [
+          "m_1796509224718_f57dcb86"
+        ],
+        "http_status": 200
+      },
+      "consumer-2": {
+        "verified": true,
+        "record_ids": [
+          "m_1796509224718_f57dcb86"
+        ],
+        "http_status": 200
+      },
+      "consumer-3": {
+        "verified": true,
+        "record_ids": [
+          "m_1796509224718_f57dcb86"
+        ],
+        "http_status": 200
+      },
+      "consumer-4": {
+        "verified": true,
+        "record_ids": [
+          "m_1796509224718_f57dcb86"
+        ],
+        "http_status": 200
+      }
+    },
+    "ensure_reused_source": true,
+    "recovered_preparing_source": false,
+    "request_replay_single_l0": true,
+    "reconcile_real_l0": true,
+    "native_task_preserved": true,
+    "real_bridge_isolated_sessions": true,
+    "native_activation_idempotent": true,
+    "activation_preserved_existing_assets": true,
+    "activated_bound_agent_ids": [
+      "agt-vn2mava67w",
+      "agt-vn2msyp8br",
+      "agt-vn2ng09yok",
+      "agt-vn2nx6m6z0"
+    ],
+    "fixed_assets_after_activation": {
+      "agt-vn2mava67w": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2mava67w",
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ],
+      "agt-vn2msyp8br": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2msyp8br",
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ],
+      "agt-vn2ng09yok": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vn2ng09yok",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ],
+      "agt-vn2nx6m6z0": [
+        "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+        "chat_memory-team-vn2mv2sizi-agt-vn2nx6m6z0",
+        "chat_memory-team-vn2mv2sizi-agt-vogyh560f6"
+      ]
+    },
+    "module_sha256": {
+      "__init__.py": "9d88b1de2123e156f4c5a76ac2e4b786637c4002b61d10afdd406f91845276ba",
+      "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+      "core_metadata.py": "8d5d7caa921d78d6a783c7a835d13b55916366df0b87ddbc10bca8ef61d1dbc6",
+      "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+      "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+      "memory_scope_transaction.py": "0f5bc2b8f25a134dd9018fc483c26fba4488ab7faf7e28292dfde0e478f7592b",
+      "memory_status.py": "1cc68b87457271544ca4da1d38d251389b0e2829f4a2be146bda4f9319193e01",
+      "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+      "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+      "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+      "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+      "shared_memory_activation.py": "6c77ba94d0e4587b240429bb32a9da5a6799ef6e6bdfe479fda4e0990b8ccbd7",
+      "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+      "shared_memory_source.py": "5a5368486a3a3fbd810052e7e0f853378fc6cf443db0d741c7e274a9a18dc9fb",
+      "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454"
+    },
+    "resources_retained": true,
+    "test_state_path": "/tmp/hermes-native-python-adapter-audit/source-state/state.json",
+    "module_bundle_sha256": "2c5f4060b1de24d72da0d1b1ce3180d215cbd680f22974d2782dcefd93453220",
+    "unittest": {
+      "tests": 3,
+      "duration_seconds": 28.362,
+      "successful": true,
+      "exit_code": 0
+    },
+    "later_release_module_changes": {
+      "__init__.py": "5ffe99a610980d9a47da90eb367dfa50456186838651d3aef1056e1c7f59383c",
+      "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+      "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f"
+    },
+    "native_data_path_modules_unchanged_after_run": true
+  }
+]

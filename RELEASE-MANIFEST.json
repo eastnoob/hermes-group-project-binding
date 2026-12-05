@@ -1,1 +1,83 @@
-{"manifest_version":1,"plugin":"hermes-group-project-binding","files":[{"path":"__init__.py","sha256":"5d11b64bb442da30f2f11e2123ab876c2a274e3b53c0c4f726007321ebfe5f9c"},{"path":"binding.py","sha256":"1952377d3e976a5530553423a6711c0bd0fe5cec9a7fd8f6fc44b9798b525c21"},{"path":"core_metadata.py","sha256":"8d5d7caa921d78d6a783c7a835d13b55916366df0b87ddbc10bca8ef61d1dbc6"},{"path":"memory_assets.py","sha256":"b2087f04b1325d4a75a5e476fe184f8f41617f4d3c9470c3b28019eadb2e19bb"},{"path":"memory_management.py","sha256":"afa8886d70e753935e1d34fbe205b3c35f479623e08f8025480c968d420551c7"},{"path":"memory_status.py","sha256":"ed055e48f6265464fcaeba51773de290b50940e211988b8b3bd8af9f6e803285"},{"path":"memory_status_source.py","sha256":"af3d260055a371b9e2af092f59da11897d6a048ae75e602c529559ed8fe81724"},{"path":"owner_auth.py","sha256":"4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4"},{"path":"runtime_logs.py","sha256":"ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003"},{"path":"README.md","sha256":"d224b8b0efe7c4ea1e3775aefba5ad71acf75e102e6f86b0b4ce0f1a24c399f2"},{"path":"INSTALL.md","sha256":"a8070c28d123ea10aa8d800ead69f2ee404c2aaf8b2d89aabb3fb7d5ce890f4f"},{"path":"desktop/plugin.js","sha256":"8b63f28d31b2d416c7d8a9e5bd62cfd5ca1284e0ba6ee26c6a00fc512cf6c94e"},{"path":"plugin.yaml","sha256":"64ceccfeb42a14dfa20d7982e8d019c4c95ceb7ede9e876d04363a280b8e435a"}]}
+{
+  "manifest_version": 1,
+  "plugin": "hermes-group-project-binding",
+  "version": "0.1.11",
+  "files": [
+    {
+      "path": "INSTALL.md",
+      "sha256": "16d036abae61e9b997068342870ded3759fcdaa02dcec42ce928d406115ac0ce"
+    },
+    {
+      "path": "README.md",
+      "sha256": "0b2261f2d021563b89048671cdd3b17f869b93b468aa642fd9acf3fcdc1e32c8"
+    },
+    {
+      "path": "__init__.py",
+      "sha256": "5ffe99a610980d9a47da90eb367dfa50456186838651d3aef1056e1c7f59383c"
+    },
+    {
+      "path": "binding.py",
+      "sha256": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4"
+    },
+    {
+      "path": "core_metadata.py",
+      "sha256": "8d5d7caa921d78d6a783c7a835d13b55916366df0b87ddbc10bca8ef61d1dbc6"
+    },
+    {
+      "path": "desktop/plugin.js",
+      "sha256": "6ce8a68665aa383e5bb5ab182071aa4a63533b9e907ecf2f41c68be7a338ab1e"
+    },
+    {
+      "path": "memory_assets.py",
+      "sha256": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7"
+    },
+    {
+      "path": "memory_management.py",
+      "sha256": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad"
+    },
+    {
+      "path": "memory_scope_transaction.py",
+      "sha256": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32"
+    },
+    {
+      "path": "memory_status.py",
+      "sha256": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f"
+    },
+    {
+      "path": "memory_status_source.py",
+      "sha256": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa"
+    },
+    {
+      "path": "owner_auth.py",
+      "sha256": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4"
+    },
+    {
+      "path": "plugin.yaml",
+      "sha256": "6022a52991dbcfa78444931eef51c9d400b5b7c6e9970dbcd3bddfb123af1cd7"
+    },
+    {
+      "path": "runtime_logs.py",
+      "sha256": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003"
+    },
+    {
+      "path": "shared_memory_access.py",
+      "sha256": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4"
+    },
+    {
+      "path": "shared_memory_activation.py",
+      "sha256": "6c77ba94d0e4587b240429bb32a9da5a6799ef6e6bdfe479fda4e0990b8ccbd7"
+    },
+    {
+      "path": "shared_memory_runtime.py",
+      "sha256": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41"
+    },
+    {
+      "path": "shared_memory_source.py",
+      "sha256": "5a5368486a3a3fbd810052e7e0f853378fc6cf443db0d741c7e274a9a18dc9fb"
+    },
+    {
+      "path": "shared_memory_tools.py",
+      "sha256": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454"
+    }
+  ]
+}

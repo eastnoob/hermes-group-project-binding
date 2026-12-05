@@ -1,0 +1,250 @@
+{
+  "checked_at_utc": "2026-12-05T22:08:46Z",
+  "read_only": true,
+  "container": {
+    "name": "agent-hermes-1",
+    "image": "nousresearch/hermes-agent@sha256:41468459379a943cf0a25a55589e230d244bd9f95b83cff5eca789470c892fac",
+    "source_root": "/opt/hermes",
+    "data_root": "/opt/data"
+  },
+  "installed": [
+    {
+      "profile": "default",
+      "host_home": "/srv/agent/hermes-data",
+      "container_home": "/opt/data",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "8b63f28d31b2d416c7d8a9e5bd62cfd5ca1284e0ba6ee26c6a00fc512cf6c94e",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "literature-researcher",
+      "host_home": "/srv/agent/hermes-data/profiles/literature-researcher",
+      "container_home": "/opt/data/profiles/literature-researcher",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "69d9b4005dc2e155eb27a125a817a963300b943329694c4deece76ab2d98a4fe",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "literature-review-lead",
+      "host_home": "/srv/agent/hermes-data/profiles/literature-review-lead",
+      "container_home": "/opt/data/profiles/literature-review-lead",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "69d9b4005dc2e155eb27a125a817a963300b943329694c4deece76ab2d98a4fe",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "papercritic",
+      "host_home": "/srv/agent/hermes-data/profiles/papercritic",
+      "container_home": "/opt/data/profiles/papercritic",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "69d9b4005dc2e155eb27a125a817a963300b943329694c4deece76ab2d98a4fe",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "paperwriter",
+      "host_home": "/srv/agent/hermes-data/profiles/paperwriter",
+      "container_home": "/opt/data/profiles/paperwriter",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "69d9b4005dc2e155eb27a125a817a963300b943329694c4deece76ab2d98a4fe",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "personalassistant-hub",
+      "host_home": "/srv/agent/hermes-data/profiles/personalassistant-hub",
+      "container_home": "/opt/data/profiles/personalassistant-hub",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "8b63f28d31b2d416c7d8a9e5bd62cfd5ca1284e0ba6ee26c6a00fc512cf6c94e",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "project-memory-test",
+      "host_home": "/srv/agent/hermes-data/profiles/project-memory-test",
+      "container_home": "/opt/data/profiles/project-memory-test",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "8b63f28d31b2d416c7d8a9e5bd62cfd5ca1284e0ba6ee26c6a00fc512cf6c94e",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "project-memory-test-2",
+      "host_home": "/srv/agent/hermes-data/profiles/project-memory-test-2",
+      "container_home": "/opt/data/profiles/project-memory-test-2",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "24227f089891e6296c1811e5bda96ee49e2ee9b5aa9dbe2fa9faca648e3f0095",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    },
+    {
+      "profile": "slave",
+      "host_home": "/srv/agent/hermes-data/profiles/slave",
+      "container_home": "/opt/data/profiles/slave",
+      "version": "0.1.10",
+      "python_bundle_sha256": "88e3aabe091a0fc83b98d6149152dc4cb66c77d789b1427016937d182658ea5a",
+      "matches_default_python": true,
+      "desktop_source_sha256": "8b63f28d31b2d416c7d8a9e5bd62cfd5ca1284e0ba6ee26c6a00fc512cf6c94e",
+      "credential_configuration_present": {
+        "memoryStatus_coreServiceToken": true,
+        "memoryWriter_serviceTokenFile": false,
+        "memoryWriter_coreServiceToken": false,
+        "memoryWriter_bridgeEndpoint": false
+      }
+    }
+  ],
+  "default_python_file_sha256": {
+    "__init__.py": "5d11b64bb442da30f2f11e2123ab876c2a274e3b53c0c4f726007321ebfe5f9c",
+    "binding.py": "1952377d3e976a5530553423a6711c0bd0fe5cec9a7fd8f6fc44b9798b525c21",
+    "core_metadata.py": "8d5d7caa921d78d6a783c7a835d13b55916366df0b87ddbc10bca8ef61d1dbc6",
+    "memory_assets.py": "b2087f04b1325d4a75a5e476fe184f8f41617f4d3c9470c3b28019eadb2e19bb",
+    "memory_management.py": "afa8886d70e753935e1d34fbe205b3c35f479623e08f8025480c968d420551c7",
+    "memory_status.py": "ed055e48f6265464fcaeba51773de290b50940e211988b8b3bd8af9f6e803285",
+    "memory_status_source.py": "af3d260055a371b9e2af092f59da11897d6a048ae75e602c529559ed8fe81724",
+    "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+    "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003"
+  },
+  "desktop_loader": {
+    "host_path": "/srv/agent/hermes-data/desktop-plugins/hermes-group-project-binding/plugin.js",
+    "sha256": "8b63f28d31b2d416c7d8a9e5bd62cfd5ca1284e0ba6ee26c6a00fc512cf6c94e",
+    "marker_package": "hermes-group-project-binding",
+    "marker_source": "/opt/data/desktop-plugins/hermes-group-project-binding"
+  },
+  "running_gateway": {
+    "profile": "default",
+    "hermes_home": "/opt/data",
+    "code_sha": "caafe5389ae585ef77387a962aee05b1bcf17029",
+    "code_version": "0.23.3",
+    "served_profile_homes": [
+      "/opt/data",
+      "/opt/data/profiles/hostops",
+      "/opt/data/profiles/labrunner",
+      "/opt/data/profiles/literature-researcher",
+      "/opt/data/profiles/literature-review-lead",
+      "/opt/data/profiles/litsearch",
+      "/opt/data/profiles/orchestrator",
+      "/opt/data/profiles/papercritic",
+      "/opt/data/profiles/paperkeeper",
+      "/opt/data/profiles/paperreader",
+      "/opt/data/profiles/paperwriter",
+      "/opt/data/profiles/personalassistant",
+      "/opt/data/profiles/personalassistant-hub",
+      "/opt/data/profiles/project-memory-test",
+      "/opt/data/profiles/project-memory-test-2",
+      "/opt/data/profiles/secretkeeper",
+      "/opt/data/profiles/slave"
+    ],
+    "supported_verbs": [
+      "active-work",
+      "identify",
+      "migrate-profile-identity",
+      "pause-for-update",
+      "purge-profile-identity",
+      "relay-link",
+      "reload-plugins",
+      "rescan-profiles",
+      "serve-profile",
+      "status",
+      "unserve-profile"
+    ],
+    "reload_plugins_supported": true
+  },
+  "bridge_reachability_from_hermes_python": {
+    "http_status": 401,
+    "code": 40101,
+    "session_uninitialized": true
+  },
+  "live_plugin_byte_hash_exposed": false,
+  "reload_contract": {
+    "signature": "reload_gateway_plugins(home: Path, *, profile_home: Optional[Path] = None, timeout: float = 30.0) -> Optional[dict[str, Any]]",
+    "success_keys": [
+      "reloaded",
+      "home",
+      "plugins",
+      "activations",
+      "adapters_rewired"
+    ],
+    "tools_and_prompt_require_new_session": true,
+    "runner_turn_cancellation_called": false,
+    "profile_plugin_unload_disposes_supervised_tasks": true
+  },
+  "source_evidence": {
+    "gateway/control_socket.py": [
+      595,
+      603
+    ],
+    "gateway/run_plugin_rewire.py": [
+      82,
+      124
+    ],
+    "hermes_cli/plugins_activation.py": [
+      128,
+      179,
+      259,
+      279
+    ],
+    "hermes_cli/plugins_ledger.py": [
+      255,
+      285
+    ],
+    "hermes_cli/web_routers/desktop_plugins.py": [
+      115,
+      135
+    ],
+    "hermes_cli/desktop_plugin_halves.py": [
+      292,
+      323
+    ]
+  }
+}

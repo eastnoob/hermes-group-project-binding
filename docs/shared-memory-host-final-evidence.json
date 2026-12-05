@@ -1,0 +1,61 @@
+{
+  "checked_at_utc": "2026-12-05T22:25:34Z",
+  "environment": "installed Hermes /opt/hermes, isolated Python processes and /tmp source snapshot",
+  "deployment_performed": false,
+  "external_messages_sent": 0,
+  "source_snapshot": "final-host-5ffe99a6",
+  "all_20_source_hashes_match_local_and_container": true,
+  "product_init_sha256": "5ffe99a610980d9a47da90eb367dfa50456186838651d3aef1056e1c7f59383c",
+  "memory_scope_transaction_sha256": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+  "memory_status_sha256": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+  "runtime_sha256": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+  "source_sha256": "5a5368486a3a3fbd810052e7e0f853378fc6cf443db0d741c7e274a9a18dc9fb",
+  "probe_sha256": {
+    "host_binding_probe.py": "78ca8f785678adab0523437f217908c017b3d022f036ba9eaa7846cc0bef5b46",
+    "host_context_probe.py": "49cb6581d0080c17d11bcd72f670cce7aa1ab49a87e235c4f05ab29189df6c29",
+    "host_notice_probe.py": "dd4980af447d4f5659252340cca86c79dbeafefb522021794af6167d21a4b0ce",
+    "host_plugin_probe.py": "d2c321cf831b4246120289c316a7a93b470d39d1b626c0d9dab8c9fe11c39f20"
+  },
+  "results": {
+    "context": {
+      "exit_code": 0,
+      "host_dispatch_context": "passed",
+      "parallel_profiles": 2,
+      "missing_context": "denied"
+    },
+    "plugin": {
+      "exit_code": 0,
+      "host_plugin_registration": "passed",
+      "advertised_tools": ["group_shared_memory_save", "group_shared_memory_status"],
+      "new_plugin_api_server_toolset": "automatically_enabled",
+      "explicit_disable_and_known_unselected": "respected",
+      "real_dispatch_missing_group_snapshot": "denied",
+      "socket_connection_attempts": 0
+    },
+    "notice": {
+      "exit_code": 0,
+      "host_notice_pipeline": "passed",
+      "parallel_profiles": 2,
+      "observed_notifications": 4,
+      "personal_notifications": 2,
+      "shared_notifications": 2,
+      "shared_product_worker": "passed",
+      "persisted_shared_notice_deduplication": "passed",
+      "persisted_delivery_states": ["sent", "sent", "sent", "sent"],
+      "unbound_thread": "denied",
+      "cross_profile": "denied"
+    },
+    "binding": {
+      "exit_code": 0,
+      "tests_passed": 4,
+      "storage_api": "native Persistence with placement=profile",
+      "cases": ["owner RPC configures admin", "source revision uses distinct context event", "Task round trip restores public settings", "direct submit recovers committed memory revision before switching Task"]
+    }
+  },
+  "limitations": [
+    "Local SessionEvents notification delivery was verified; no real group message or UI rendering test occurred.",
+    "Native shared extraction/runtime status is replaced by isolated fixtures in the notice probe; real Tencent data-plane evidence is recorded separately.",
+    "Binding probe substitutes RPC transport and Core role lookup while using actual installed Hermes storage/context implementations.",
+    "A subsequent product source change requires a new recorded source hash and rerun."
+  ]
+}

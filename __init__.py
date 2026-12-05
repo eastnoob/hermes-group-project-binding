@@ -15,6 +15,25 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from uuid import uuid4
 import time
+import contextvars
+import threading
+
+try:
+    from .shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
+    from .shared_memory_runtime import current_host_context
+    from .shared_memory_source import shared_policy_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
+    from .shared_memory_activation import activate_group_source
+    from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
+    from .binding import preserve_shared_memory_settings
+    from .memory_scope_transaction import save_scope_update, recover_scope_update
+except ImportError:
+    from shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
+    from shared_memory_runtime import current_host_context
+    from shared_memory_source import shared_policy_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
+    from shared_memory_activation import activate_group_source
+    from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
+    from binding import preserve_shared_memory_settings
+    from memory_scope_transaction import save_scope_update, recover_scope_update
 
 try:
     from .binding import (
@@ -155,12 +174,15 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "webapp-routing-20261128-memory-write-notice-r33-query-rpc"
+BUILD_ID = "shared-memory-admin-0.1.11-20261205"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
 SAVED = "本群项目已确认，可以正常聊天"
 SCOPES = {}
+SHARED_TURN_SNAPSHOTS = {}
+SHARED_WORKERS = {}
+SHARED_WORKERS_LOCK = threading.Lock()
 APPROVALS = {}
 MEMORY_STATUS_COORDINATORS = {}
 MEMORY_STATUS_CONTEXT = None
@@ -168,6 +190,7 @@ MEMORY_STATUS_CONTEXTS = {}
 MEMORY_STATUS_CONTEXT_MAX = 256
 MEMORY_STATUS_CONTEXT_TTL = 86400.0
 MEMORY_MANAGEMENT_ACTIONS = {
+    "configure-shared-memory-admin",
     "memory-create",
     "memory-bind",
     "memory-unbind",
@@ -479,13 +502,15 @@ def _memory_record(config, state, room_id):
 async def _save_memory_scope(owner, config, state, record, scope, owner_subject, request_id, session_id=None):
     if session_id:
         latest = await owner.rpc("groups.state", room_id=state["room"]["room_id"], _timeout=6)
-        require_current_room_owner(latest, session_id)
+        _verify_owner_rpc_context(latest,state['room']['room_id'],session_id,owner_subject)
         if latest.get("room", {}).get("authority_epoch") != state.get("room", {}).get("authority_epoch"):
             raise ValueError("project authority epoch changed during memory operation")
         state = latest
     previous = dict(record)
     entry = dict(record)
     entry["scope"] = normalize_shared_memory_bindings(scope)
+    if 'proposal' in entry:
+        entry['proposal'] = build_role_proposal(entry['scope'])
     entry["binding_version"] = 2
     entry["proposal_digest"] = proposal_digest(entry["scope"])
     entry["owner_subject"] = owner_subject
@@ -500,35 +525,10 @@ async def _save_memory_scope(owner, config, state, record, scope, owner_subject,
     entry["boundary_seq"] = state.get("context", {}).get("boundary_seq")
     entry["memory_revision_event_id"] = "memory-" + request_id
     entry["last_memory_operation"] = {"request_id": request_id, "status": "confirmed"}
-    write_room_binding(state_dir(config), state["room"]["room_id"], entry)
-    notes = replace_context_binding_notes(state["context"].get("notes"), PREFIX, entry)
-    try:
-        await owner.rpc(
-            "groups.context",
-            room_id=state["room"]["room_id"],
-            event_id=entry["event_id"],
-            purpose=state["context"].get("purpose", ""),
-            notes=notes,
-            _timeout=6,
-        )
-        verified = await owner.rpc("groups.state", room_id=state["room"]["room_id"], _timeout=6)
-        if read_context_binding(verified["context"].get("notes")) != entry:
-            raise ValueError("memory binding confirmation could not be verified")
-    except Exception:
-        active_log = config.get("_active_memory_operation_log")
-        if isinstance(active_log, dict):
-            save_operation_log(config, state["room"]["room_id"], active_log)
-        try:
-            await sync_shared_memory_bindings(
-                config,
-                entry["scope"],
-                previous.get("scope") if isinstance(previous, dict) else {},
-            )
-        except Exception as rollback_error:
-            note_error(rollback_error)
-        write_room_binding(state_dir(config), state["room"]["room_id"], previous)
-        raise
-    return entry
+    result = await save_scope_update(owner,state_dir(config),state,previous,entry,
+        lambda before,after:sync_shared_memory_bindings(config,before,after))
+    remember_group_scope(config,result['scope'])
+    return result
 
 
 def _fresh_bound_scope(config, state, record):
@@ -559,7 +559,7 @@ def _fresh_bound_scope(config, state, record):
                     raise ValueError(f"role for {member.get('handle')} is unavailable")
                 link = candidates[0]
             selections[member["member_id"]] = {"task_link_id": link["id"]}
-        return resolve_dynamic_scope(
+        current = resolve_dynamic_scope(
             config,
             state["room"],
             stored.get("team_id"),
@@ -567,12 +567,23 @@ def _fresh_bound_scope(config, state, record):
             selections,
             shared_memory_bindings=stored.get("shared_memory_bindings"),
         )
-    return project_scope(config, state["room"], record["project"])
+        return preserve_shared_memory_settings(current, stored)
+    current = project_scope(config, state["room"], record["project"])
+    current['shared_memory_bindings'] = stored.get('shared_memory_bindings',[])
+    return preserve_shared_memory_settings(current, stored)
 
 
 async def reconcile_bound_room_memory(config, state, member, source_seq):
+    with shared_policy_lock(config):
+        return await _reconcile_bound_room_memory_unlocked(config,state,member,source_seq)
+
+
+async def _reconcile_bound_room_memory_unlocked(config, state, member, source_seq):
     """Re-read current room roles, reconcile assets, and refresh the room binding."""
     room_id = state["room"]["room_id"]
+    async with attached(Path(config['ownerHome'])) as owner:
+        state = await recover_scope_update(owner,state_dir(config),state,
+            lambda before,after:sync_shared_memory_bindings(config,before,after))
     record = read_room_binding(state_dir(config), room_id)
     displayed = read_context_binding(state.get("context", {}).get("notes"))
     if record is None or displayed != record:
@@ -600,13 +611,12 @@ async def reconcile_bound_room_memory(config, state, member, source_seq):
         )
         save_operation_log(config, room_id, operation_log)
     except Exception as error:
-        failed = dict(record)
-        failed["memory_sync_state"] = "failed"
-        failed["last_memory_error"] = str(error)[:240]
-        write_room_binding(state_dir(config), room_id, failed)
+        note_error(error)
         raise
     entry = dict(record)
     entry["scope"] = normalize_shared_memory_bindings(reconciled)
+    if 'proposal' in entry:
+        entry['proposal'] = build_role_proposal(entry['scope'])
     entry["shared_memory_bindings"] = entry["scope"].get("shared_memory_bindings", [])
     entry["binding_version"] = 2
     entry["proposal_digest"] = proposal_digest(entry["scope"])
@@ -620,13 +630,9 @@ async def reconcile_bound_room_memory(config, state, member, source_seq):
     entry["boundary_seq"] = state.get("context", {}).get("boundary_seq")
     entry["memory_sync_state"] = "confirmed"
     entry["memory_revision_event_id"] = f"memory-turn-{source_seq}"
-    write_room_binding(state_dir(config), room_id, entry)
-    notes = replace_context_binding_notes(state["context"].get("notes"), PREFIX, entry)
     async with attached(Path(config["ownerHome"])) as owner:
-        await owner.rpc(
-            "groups.context", room_id=room_id, event_id=entry["event_id"],
-            purpose=state["context"].get("purpose", ""), notes=notes, _timeout=6,
-        )
+        await save_scope_update(owner,state_dir(config),state,record,entry,
+            lambda before,after:sync_shared_memory_bindings(config,before,after))
         verified = await owner.rpc("groups.state", room_id=room_id, _timeout=6)
     if read_context_binding(verified["context"].get("notes")) != entry:
         raise ValueError("memory binding confirmation could not be verified")
@@ -673,6 +679,8 @@ async def _memory_management_command(config, room_id, action, payload, session_i
         raise ValueError("memory operation request_id is required")
     async with attached(Path(config["ownerHome"])) as owner:
         state = await owner.rpc("groups.state", room_id=room_id, _timeout=6)
+        state = await recover_scope_update(owner,state_dir(config),state,
+            lambda before,after:sync_shared_memory_bindings(config,before,after))
         if owner_subject:
             owner_subject = _verify_owner_rpc_context(state, room_id, session_id, owner_subject)
         else:
@@ -686,6 +694,11 @@ async def _memory_management_command(config, room_id, action, payload, session_i
             raise ValueError("project authority epoch is stale")
         if _project_identity(scope) != _project_identity(stored_scope):
             raise ValueError("project membership or role scope changed; refresh before managing memory")
+        if action == 'configure-shared-memory-admin':
+            updated = configure_shared_memory_admin(config, {'owner_verified':True,'state':state,'scope':scope},
+                payload.get('member_id'), payload.get('expected_scope_digest'))
+            await _save_memory_scope(owner,config,state,record,updated,owner_subject,request_id,session_id or None)
+            return {'scope':updated,'request_id':request_id,'scope_digest':proposal_digest(updated)}
         asset_ids = shared_memory_binding_ids(scope, enabled_only=False)
         operation_log = load_operation_log(config, room_id)
         config["_active_memory_operation_log"] = operation_log
@@ -733,6 +746,8 @@ async def _memory_management_command(config, room_id, action, payload, session_i
             except Exception:
                 save_operation_log(config, room_id, operation_log)
                 raise
+            if (result.get('shared_memory_source') or {}).get('asset_id')==payload.get('asset_id'):
+                result['shared_memory_source']={**result['shared_memory_source'],'enabled':bool(payload.get('enabled',True))}
             await _save_memory_scope(owner, config, state, record, result, owner_subject, request_id, session_id or None)
             save_operation_log(config, room_id, operation_log)
             return {"scope": result, "request_id": request_id}
@@ -742,6 +757,8 @@ async def _memory_management_command(config, room_id, action, payload, session_i
             except Exception:
                 save_operation_log(config, room_id, operation_log)
                 raise
+            if (result.get('shared_memory_source') or {}).get('asset_id')==payload.get('asset_id'):
+                result['shared_memory_source']={**result['shared_memory_source'],'enabled':False}
             await _save_memory_scope(owner, config, state, record, result, owner_subject, request_id, session_id or None)
             save_operation_log(config, room_id, operation_log)
             return {"scope": result, "request_id": request_id}
@@ -768,10 +785,14 @@ async def _memory_management_command(config, room_id, action, payload, session_i
                     for item in scope.get("shared_memory_bindings", [])
                 ],
                 }
+                if (result_scope.get('shared_memory_source') or {}).get('asset_id')==asset_id:
+                    result_scope['shared_memory_source']={**result_scope['shared_memory_source'],'enabled':False}
                 await _save_memory_scope(owner, config, state, record, result_scope, owner_subject, request_id, session_id or None)
             elif action == "memory-delete":
                 result = delete_memory(config, context, asset_id, request_id, operation_log=operation_log)
                 result_scope = remove_shared_memory_binding(scope, asset_id)
+                if (result_scope.get('shared_memory_source') or {}).get('asset_id')==asset_id:
+                    result_scope['shared_memory_source']={**result_scope['shared_memory_source'],'enabled':False}
                 await _save_memory_scope(owner, config, state, record, result_scope, owner_subject, request_id, session_id or None)
             else:
                 raise ValueError("unknown memory management action")
@@ -825,13 +846,16 @@ def group_binding_command(raw_args, session_id="", source=None, **_):
             "confirmed": True,
             "can_manage": can_manage,
             "scope": normalize_shared_memory_bindings(record.get("scope") or {}),
+            "scope_digest": proposal_digest(record.get('scope') or {}),
+            "shared_requests": [public_result(row) for row in list_room_requests(config,record['scope'])],
             "memory_sync_state": record.get("memory_sync_state", "confirmed"),
         }, ensure_ascii=False)
     if action in MEMORY_MANAGEMENT_ACTIONS:
-        return json.dumps(
-            asyncio.run(_memory_management_command(config, room_id, action, payload, session_id)),
-            ensure_ascii=False,
-        )
+        with shared_policy_lock(config):
+            return json.dumps(
+                asyncio.run(_memory_management_command(config, room_id, action, payload, session_id)),
+                ensure_ascii=False,
+            )
     if action == "catalog":
         state = asyncio.run(dynamic_room_state(config, room_id))
         return json.dumps({"room": state["room"], "catalog": dynamic_catalog(config)}, ensure_ascii=False)
@@ -1210,8 +1234,14 @@ async def source_turn(config, session_id, user_message, turn_id="", task_id=""):
 
 async def _persist_scope_binding(owner, config, state, room_id, project_id, current, proposal, nonce,
                                  event_prefix="native-approved", owner_subject=""):
+    state = await recover_scope_update(owner, state_dir(config), state,
+        lambda before, after: sync_shared_memory_bindings(config, before, after))
     existing = read_room_binding(state_dir(config), room_id)
     displayed = read_context_binding(state["context"].get("notes"))
+    if isinstance(existing,dict):
+        remember_group_scope(config,existing['scope'])
+    current = restore_group_scope(config,current)
+    proposal = build_role_proposal(current)
     current = normalize_shared_memory_bindings(current)
     if binding_is_current(existing, current, displayed):
         return SAVED
@@ -1222,19 +1252,7 @@ async def _persist_scope_binding(owner, config, state, room_id, project_id, curr
             current,
         )
     except Exception as error:
-        if isinstance(existing, dict):
-            failed = dict(existing)
-            failed["memory_sync_state"] = "failed"
-            failed["last_memory_error"] = str(error)[:240]
-            write_room_binding(state_dir(config), room_id, failed)
-            try:
-                failed_notes = replace_context_binding_notes(state["context"].get("notes"), PREFIX, failed)
-                await owner.rpc(
-                    "groups.context", room_id=room_id, event_id=failed["event_id"],
-                    purpose=state["context"].get("purpose", ""), notes=failed_notes, _timeout=6,
-                )
-            except Exception as context_error:
-                note_error(context_error)
+        note_error(error)
         raise
     owner_subject = (
         owner_subject
@@ -1259,32 +1277,10 @@ async def _persist_scope_binding(owner, config, state, room_id, project_id, curr
         "boundary_seq": state.get("context", {}).get("boundary_seq"),
         "memory_sync_state": "confirmed",
     }
-    write_room_binding(state_dir(config), room_id, entry)
-    notes = replace_context_binding_notes(
-        state["context"].get("notes"), PREFIX, entry,
-    )
     try:
-        await owner.rpc(
-            "groups.context", room_id=room_id, event_id=entry["event_id"],
-            purpose=state["context"].get("purpose", ""),
-            notes=notes,
-            _timeout=6,
-        )
-        verified = await owner.rpc("groups.state", room_id=room_id, _timeout=6)
-        if read_context_binding(verified["context"].get("notes")) != entry:
-            raise ValueError("room binding confirmation could not be verified")
+        await save_scope_update(owner,state_dir(config),state,existing,entry,
+            lambda before,after:sync_shared_memory_bindings(config,before,after))
     except Exception:
-        try:
-            await sync_shared_memory_bindings(config, current, existing.get("scope") if isinstance(existing, dict) else {})
-        except Exception as rollback_error:
-            note_error(rollback_error)
-        if isinstance(existing, dict):
-            write_room_binding(state_dir(config), room_id, existing)
-        else:
-            try:
-                (Path(state_dir(config)) / f"{room_id}.json").unlink()
-            except FileNotFoundError:
-                pass
         operation_log = config.get("_active_memory_operation_log")
         operation_id = config.get("_active_memory_operation_id")
         if isinstance(operation_log, dict) and isinstance(operation_id, str):
@@ -1295,6 +1291,7 @@ async def _persist_scope_binding(owner, config, state, room_id, project_id, curr
                 save_operation_log(config, room_id, operation_log)
         raise
     note_trace("saved", room=room_id, project=project_id, task=current["task_id"])
+    remember_group_scope(config,current)
     return SAVED
 
 
@@ -1306,7 +1303,11 @@ async def sync_shared_memory_bindings(config, previous_scope, current_scope):
         return current_scope
     return reconcile_project_agents(
         config,
-        {"scope": current_scope, "previous_scope": previous_scope},
+        {"scope": current_scope, "previous_scope": previous_scope,
+         "other_project_agent_refs":_other_project_agent_refs(config,
+             current_scope.get('room_id') or previous_scope.get('room_id'),
+             current_scope.get('team_id') or previous_scope.get('team_id'),
+             set(shared_memory_binding_ids(current_scope,enabled_only=False)) | set(shared_memory_binding_ids(previous_scope,enabled_only=False)))},
         "persist-" + uuid4().hex,
     )
 
@@ -1354,6 +1355,11 @@ def _apply_submission_memory_setup(config, room_id, scope, memory_setup, request
 
 
 async def save_binding(config, room_id, project_id, initial, proposal, nonce):
+    with shared_policy_lock(config):
+        return await _save_binding_unlocked(config,room_id,project_id,initial,proposal,nonce)
+
+
+async def _save_binding_unlocked(config, room_id, project_id, initial, proposal, nonce):
     async with attached(Path(config["ownerHome"])) as owner:
         state = await owner.rpc("groups.state", room_id=room_id, _timeout=6)
         current = project_scope(config, state["room"], project_id)
@@ -1367,6 +1373,14 @@ async def save_binding(config, room_id, project_id, initial, proposal, nonce):
 
 
 async def save_dynamic_binding(
+    config, room_id, proposal, nonce, event_prefix='native-approved', session_id='',
+    owner_subject='', request_id='', memory_setup=None,
+):
+    with shared_policy_lock(config):
+        return await _save_dynamic_binding_unlocked(config,room_id,proposal,nonce,event_prefix,session_id,owner_subject,request_id,memory_setup)
+
+
+async def _save_dynamic_binding_unlocked(
     config,
     room_id,
     proposal,
@@ -1388,6 +1402,8 @@ async def save_dynamic_binding(
         state = await owner.rpc("groups.state", room_id=room_id, _timeout=6)
         if session_id:
             owner_subject = _verify_owner_rpc_context(state, room_id, session_id, owner_subject)
+        state = await recover_scope_update(owner, state_dir(config), state,
+            lambda before, after: sync_shared_memory_bindings(config, before, after))
         current = resolve_dynamic_scope(
             config, state["room"], scope.get("team_id"), scope.get("task_id"), selections,
             scope.get("shared_memory_id"),
@@ -1784,18 +1800,16 @@ def group_binding_memory_rpc(params, *, session_id=None, **_):
             "confirmed": True,
             "can_manage": True,
             "scope": normalize_shared_memory_bindings(record.get("scope") or {}),
+            "scope_digest": proposal_digest(record.get('scope') or {}),
+            "shared_requests": [public_result(row) for row in list_room_requests(config,record['scope'])],
             "memory_sync_state": record.get("memory_sync_state", "confirmed"),
         }
     if action not in MEMORY_MANAGEMENT_ACTIONS:
         raise ValueError("unknown memory management action")
-    return asyncio.run(_memory_management_command(
-        config,
-        room_id,
-        action,
-        payload,
-        session_id=session_id,
-        owner_subject=owner_subject,
-    ))
+    with shared_policy_lock(config):
+        return asyncio.run(_memory_management_command(
+            config, room_id, action, payload, session_id=session_id, owner_subject=owner_subject,
+        ))
 
 
 def approval_answer(pattern_key="", choice="", **_):
@@ -1832,6 +1846,8 @@ def _binding_for_turn(config, state, member, source, events):
         )
     else:
         current = project_scope(config, state["room"], record["project"])
+    current = preserve_shared_memory_settings(current,record['scope'])
+    current['shared_memory_bindings'] = record['scope'].get('shared_memory_bindings',[])
     if current != record["scope"]:
         raise ValueError("room project scope changed")
     if "proposal" in record:
@@ -1951,6 +1967,8 @@ def _status_for_room(config, state, member, source, events):
             )
         else:
             current = project_scope(config, state["room"], record["project"])
+        current = preserve_shared_memory_settings(current,record['scope'])
+        current['shared_memory_bindings'] = record['scope'].get('shared_memory_bindings',[])
         if current != record["scope"]:
             raise ValueError("项目范围已变化")
         if "proposal" in record:
@@ -1996,6 +2014,22 @@ def confirm_or_route(session_id, turn_id, user_message=None, **_):
                 return None
             scope = _binding_for_turn(config, state, member, source, events)
             SCOPES[session_id] = (turn_id, member["member_id"], scope)
+            from gateway.session_context import bound_session_key
+            profile = session_key_profile(bound_session_key())
+            snapshot_key = (profile, session_id, turn_id)
+            snapshot = capture_turn_snapshot(state, member, scope['scope'], {
+                'profile':profile,'session_id':session_id,'turn_id':turn_id,'binding_confirmed':True,
+            })
+            snapshot['confirmation_event_id'] = read_room_binding(state_dir(config),state['room']['room_id'])['event_id']
+            SHARED_TURN_SNAPSHOTS.setdefault(snapshot_key,snapshot)
+            if len(SHARED_TURN_SNAPSHOTS) > 1024:
+                SHARED_TURN_SNAPSHOTS.pop(next(iter(SHARED_TURN_SNAPSHOTS)))
+            _resume_shared_requests(config, {
+                'profile':profile,'session_id':session_id,'turn_id':turn_id,
+                'session_key':bound_session_key(),
+                # Internal observation only: recovery never invokes the writer.
+                'tool_call_id':'shared-memory-resume',
+            },scope['scope'])
             observe_memory_before_turn(
                 session_id=session_id,
                 turn_id=turn_id,
@@ -2050,10 +2084,142 @@ def apply_scope(request, session_id, turn_id, **_):
     return {"request": replace_current_turn(request, binding["source_text"]) | {"extra_headers": headers}}
 
 
+async def _shared_runtime(config, host):
+    snapshot = SHARED_TURN_SNAPSHOTS.get((host['profile'],host['session_id'],host['turn_id']))
+    if snapshot is None:
+        raise ValueError('当前回合没有已确认的群项目身份，请在群内新回合调用')
+    async with attached(Path(config['ownerHome'])) as owner:
+        state = await owner.rpc('groups.state',room_id=snapshot['room_id'],_timeout=6)
+        state = await recover_scope_update(owner,state_dir(config),state,
+            lambda before,after:sync_shared_memory_bindings(config,before,after))
+    record = _memory_record(config,state,snapshot['room_id'])
+    if snapshot.get('confirmation_event_id') != record.get('event_id'):
+        raise ValueError('group project was confirmed again since this turn began')
+    scope = _fresh_bound_scope(config,state,record)
+    if scope != record['scope']:
+        raise ValueError('群项目绑定已变化，请刷新后在新回合调用')
+    matches = [m for m in state['room']['members'] if m.get('member_id') == snapshot['member_id']]
+    if len(matches) != 1:
+        raise ValueError('当前成员已不在群内')
+    return {**host,'state':state,'member':matches[0],'scope':scope,
+            'turn_snapshot':snapshot,'binding_confirmed':True,'record':record}
+
+
+async def _persist_shared_scope(config, runtime, scope, request_id):
+    async with attached(Path(config['ownerHome'])) as owner:
+        latest = await owner.rpc('groups.state',room_id=runtime['scope']['room_id'],_timeout=6)
+        current = _memory_record(config,latest,runtime['scope']['room_id'])
+        if current['scope'] != runtime['scope'] or latest['room'].get('authority_epoch') != runtime['scope']['authority_epoch']:
+            raise ValueError('group binding changed before public source activation')
+        return await _save_memory_scope(owner,config,latest,current,scope,current.get('owner_subject',''),request_id)
+
+
+def _activate_shared_request(config, runtime, reader, row):
+    operations = load_operation_log(config,reader['room_id'])
+    managed = [op['asset_id'] for op in operations.values() if op.get('action') == 'create' and op.get('asset_id')]
+    context = {**reader,'managed_placeholder_ids':managed,
+        'other_project_agent_refs':_other_project_agent_refs(config,reader['room_id'],reader['team_id'],shared_memory_binding_ids(reader['scope'],enabled_only=False))}
+    def persist(scope):
+        if scope != runtime['scope']:
+            asyncio.run(_persist_shared_scope(config,runtime,scope,row['request_id']))
+            runtime['scope'] = scope
+    activate_group_source(config,context,row['source'],row['request_id'],persist=persist)
+
+
+def _shared_status_for_runtime(config, runtime, request_id):
+    client = NativeMemoryClient(config)
+    return shared_request_status(config,runtime,request_id,
+        activate=lambda reader,row:_activate_shared_request(config,runtime,reader,row),
+        recall=client.verify_members)
+
+
+def _resume_shared_requests(config, host, scope):
+    for row in list_room_requests(config,scope,limit=None):
+        if request_needs_monitor(row):
+            _start_shared_monitor(config,host,row['request_id'])
+
+
+def _poll_shared_request(config, host, request_id):
+    with shared_policy_lock(config):
+        runtime = asyncio.run(_shared_runtime(config,host))
+        result = _shared_status_for_runtime(config,runtime,request_id)
+    if result['status'] == 'verified':
+        if (config.get('memoryStatus') or {}).get('groupNoticeEnabled') and MEMORY_STATUS_CONTEXT is not None and claim_request_notice(config,request_id):
+            try:
+                handle = MEMORY_STATUS_CONTEXT.post_message('🧠 L1 已写入：公共记忆；全部群成员共享读取已验证。')
+                pending = bool(getattr(handle,'pending',False))
+                update_request(config,request_id,notice_status='unknown' if pending else ('sent' if getattr(handle,'ok',False) else 'failed'),
+                    notice_error_code=getattr(handle,'error',None),notice_message_id=getattr(handle,'message_id',None))
+            except Exception:
+                update_request(config,request_id,notice_status='unknown',notice_error_code='delivery_outcome_unknown')
+        return True
+    return result['status'] == 'failed'
+
+
+def _start_shared_monitor(config, host, request_id):
+    with SHARED_WORKERS_LOCK:
+        running = request_id in SHARED_WORKERS
+        SHARED_WORKERS[request_id] = (dict(host),contextvars.copy_context())
+        if running:
+            return
+    def monitor():
+        try:
+            for _ in range(90):
+                time.sleep(2)
+                with SHARED_WORKERS_LOCK:
+                    active_host, context = SHARED_WORKERS[request_id]
+                try:
+                    if context.run(_poll_shared_request,config,active_host,request_id):
+                        return
+                except Exception as error:
+                    # A newer admitted turn can replace a stale context on the
+                    # next round; it never inherits the earlier writer grant.
+                    note_error(error)
+        finally:
+            with SHARED_WORKERS_LOCK:
+                SHARED_WORKERS.pop(request_id,None)
+    threading.Thread(target=monitor,daemon=True,name='group-shared-memory').start()
+
+
+def group_shared_memory_save(args, session_id='', **_):
+    try:
+        if not isinstance(args,dict) or set(args) != {'content'}:
+            raise ValueError('only content is accepted')
+        host = current_host_context(session_id)
+        config = settings()
+        with shared_policy_lock(config):
+            runtime = asyncio.run(_shared_runtime(config,host))
+            def revalidate():
+                resolve_writer_context(config,asyncio.run(_shared_runtime(config,host)))
+            result = submit_public_memory(config,runtime,args['content'],save=lambda c,w,text,rid:save_shared_content(c,w,text,rid,revalidate=revalidate))
+        _start_shared_monitor(config,host,result['request_id'])
+        return json.dumps(result,ensure_ascii=False)
+    except Exception as error:
+        return json.dumps({'error':str(error)[:240]},ensure_ascii=False)
+
+
+def group_shared_memory_status(args, session_id='', **_):
+    try:
+        if not isinstance(args,dict) or set(args) != {'request_id'} or not isinstance(args['request_id'],str):
+            raise ValueError('only request_id is accepted')
+        host = current_host_context(session_id)
+        config = settings()
+        with shared_policy_lock(config):
+            runtime = asyncio.run(_shared_runtime(config,host))
+            result = _shared_status_for_runtime(config,runtime,args['request_id'])
+        if request_needs_monitor(result):
+            _start_shared_monitor(config,host,args['request_id'])
+        return json.dumps(result,ensure_ascii=False)
+    except Exception as error:
+        return json.dumps({'error':str(error)[:240]},ensure_ascii=False)
+
+
 def register(ctx):
     global MEMORY_STATUS_CONTEXT
     MEMORY_STATUS_CONTEXT = ctx
     note_trace("loaded", build=BUILD_ID, profile=settings().get("profile"))
+    ctx.register_tool(name='group_shared_memory_save',toolset='group_shared_memory',schema=SAVE_SCHEMA,handler=group_shared_memory_save)
+    ctx.register_tool(name='group_shared_memory_status',toolset='group_shared_memory',schema=STATUS_SCHEMA,handler=group_shared_memory_status)
     ctx.register_rpc("group-binding.submit", group_binding_submit_rpc)
     ctx.register_rpc("group-binding.query", group_binding_query_rpc)
     ctx.register_rpc("group-binding.setup", group_binding_setup_rpc)

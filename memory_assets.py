@@ -6,6 +6,11 @@ from http.client import HTTPConnection
 import json
 from urllib.parse import urlsplit
 
+try:
+    from .core_metadata import post_meta
+except ImportError:
+    from core_metadata import post_meta
+
 
 class MemoryAssetError(ValueError):
     """A Memory Hub request failed or returned an invalid response."""
@@ -108,7 +113,13 @@ class MemoryHubClient:
         return _items(_post(self.config, "agent-fixed", {"agent_id": agent_id}))
 
     def get_asset(self, asset_id: str) -> dict:
-        return _asset(_post(self.config, "asset-get", {"block_id": asset_id}))
+        # Hub exposes allocation/lifecycle operations, but no asset-get route.
+        # Read the native metadata contract and retain the Hub-shaped ID used
+        # by callers without weakening the asset identity/type check.
+        data = post_meta(self.config, "asset/get", {"asset_id": asset_id})
+        if data.get("asset_id") != asset_id or data.get("asset_type") != "chat_memory":
+            raise MemoryAssetError("Core Chat Memory asset response is invalid", kind="response")
+        return _asset({**data, "id": data["asset_id"]})
 
     def create_asset(self, team_id: str, title: str, description: str) -> dict:
         return _asset(_post(

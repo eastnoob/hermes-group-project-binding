@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import tempfile
+from copy import deepcopy
 from typing import Any
 
 
@@ -22,6 +23,15 @@ TURN_ID = re.compile(
     r"^d(?P<source>[1-9][0-9]*)\.r(?P<round>0|[1-9][0-9]*)\."
     r"p(?P<position>[0-5])\.s(?P<seen>[1-9][0-9]*)\.m(?P<member>[0-9a-f]{24})$"
 )
+
+
+def preserve_shared_memory_settings(current: dict, stored: dict) -> dict:
+    result = dict(current)
+    if all(current.get(k) == stored.get(k) for k in ('space_id','team_id','room_id','task_id')):
+        for field in ('shared_memory_policy','shared_memory_source'):
+            if field in stored:
+                result[field] = deepcopy(stored[field])
+    return result
 
 
 def parse_turn_id(value: Any) -> dict[str, int | str]:

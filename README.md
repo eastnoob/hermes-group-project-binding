@@ -40,7 +40,6 @@ The dynamic flow does not require a `project-options.json` room or member map. T
       "space_id": "default",
       "team_id": "<team-id>",
       "task_id": "<task-id>",
-      "shared_memory_id": "mem-project-a",
       "roles": {
         "<member-id>": {
           "agent_id": "<agent-id>",
@@ -52,11 +51,11 @@ The dynamic flow does not require a `project-options.json` room or member map. T
 }
 ```
 
-`memoryHub` is optional. When it is configured, the WebApp lists the Team's
-shared Chat Memory assets. The owner can choose one asset or keep the
-private-only option. A confirmed shared asset is allocated to each selected
-Agent through the official Memory Hub `chat-memory` API. The plugin does not
-write L1 records or perform memory fan-out itself.
+`memoryHub` enables native Chat Memory assets and allocation. The WebApp can
+attach an existing canonical source, or the owner can configure a public-memory
+administrator after confirming the project. The plugin archives explicit
+public submissions as L0 through Tencent's v3 API; Tencent performs the normal
+L1/L2/L3 extraction. It does not create a separate L1 copy for every member.
 
 In a room, send `@slave 初始化 project-a` and approve the native confirmation once. Later ordinary messages use that room's saved project. To switch, send `@slave 切换项目 project-b` and approve the new confirmation once.
 
@@ -72,6 +71,71 @@ credentials or routing headers.
 
 When using the WebApp form, choose the shared Chat Memory before or after the
 Task; changing the Task keeps the selected asset in the proposal.
+
+## Public memory administrator
+
+In the confirmed room, open **公共记忆管理员**, choose one current group Agent,
+and click **保存管理员**. This role belongs to the Agent; the human room owner
+only configures it. An old binding starts without an administrator.
+
+Then address that Agent in the group, for example:
+
+```text
+@管理员，把以下规则记为公共记忆：本项目的工作目录是 /srv/project/example。
+```
+
+The administrator uses `group_shared_memory_save(content)`; every current
+member can use `group_shared_memory_status(request_id)`. The host derives
+identity and the destination from the authenticated turn and confirmed room
+binding. The tools accept no room, Team, Task, Agent, or source override.
+Other members' save attempts are rejected by the backend.
+
+The first explicit submission establishes a clean native source for the
+room and Task. This storage identity is not an extra speaking bot. Every
+member, including the administrator, borrows that one source. Changing the
+administrator preserves public history; ordinary conversations continue to
+use each member's own identity and personal memory.
+
+The UI labels this **团队可读**: the source uses Tencent's existing Team
+authorization, so other authorized Team readers may also access it. Separate
+room sources do not establish a stricter room-only ACL. Tencent's native
+L2/L3 scope remains Team + Agent.
+
+Configure the backend writer credential outside this repository, for example
+in the external `project-options.json`:
+
+```json
+{
+  "memoryWriter": {
+    "serviceTokenFile": "/run/secrets/memory-core-service-token",
+    "bridgeEndpoint": "http://tdai-proxy:8096"
+  }
+}
+```
+
+The existing external `memoryStatus.coreServiceToken` or
+`MEMORY_STATUS_CORE_SERVICE_TOKEN` may also supply the service credential.
+It is never sent to the model or saved in GitHub.
+`bridgeEndpoint` must be the reachable local Proxy origin from the Hermes
+backend; member verification uses its existing read-only Memory Bridge.
+
+**配置已保存** only confirms configuration. Save states distinguish accepted
+L0 (`accepted`), extraction (`extracting`), available long-term content
+(`content_ready`), and verified member reads (`verified`). An ambiguous
+response remains `reconciling` until its unique ingestion session is checked;
+the plugin does not blindly submit it again. Use the status tool or refresh
+the panel to inspect the outcome and individual member results.
+
+After a restart or an expired monitor, the next admitted group turn resumes
+pending submissions for that same room and project. A successful status query
+also resumes an unsent notice. Failed deliveries can be retried after a fresh
+turn; a send with an unknown outcome is retained for review instead of being
+blindly repeated.
+
+Legacy `mem-*` objects are metadata placeholders. Their allocation does not
+prove any public content was saved. The UI no longer offers empty-placeholder
+creation as the default public-memory workflow. Existing assets and their
+owner-only lifecycle controls remain under advanced management.
 
 `rooms` is optional. Omit it to let the plugin discover rooms from the owner Gateway. An unlisted or unconfirmed room continues with native Hermes routing until it receives a project initialization command.
 
@@ -113,3 +177,9 @@ write is confirmed, one concise notice is shown, for example
 `🧠 L1 已写入：hub 2 条`. Unknown, failed, and no-change results remain in the
 WebApp status panel and are never rendered as an L1 success. The notice contains
 the role and count only; memory content is not copied into the chat.
+
+Extraction and notice delivery have separate states. The panel shows whether
+the group notice was sent, failed, or has an unknown outcome; a confirmed
+memory write does not by itself prove its notice reached the group. Pollers
+preserve the originating host context and wait for every expected member.
+An idle global pipeline alone is not proof that this turn added no memory.

@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.superpowers/
+project-options.json
+bindings/
+runtime-*.jsonl*
+memory-status.jsonl*

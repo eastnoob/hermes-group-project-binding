@@ -89,7 +89,7 @@ class ReadOnlyMemoryStatusSource:
         new_ids = tuple(
             sorted({str(item["id"]) for item in matching if item.get("id")} - set(baseline_ids))
         )
-        if matching:
+        if new_ids:
             return MemoryCheckResult(
                 status="updated", layer="L1", new_ids=new_ids, observed_at=observed_at
             )
@@ -303,8 +303,10 @@ class CoreGenerationLogMemoryStatusSource:
                     status="updated", layer="L1", new_ids=tuple(sorted(new_ids)),
                     observed_at=observed_at, previews=previews,
                 )
-            if observed_at >= observation.observed_after + self._grace_seconds and self._pipeline_idle():
-                return MemoryCheckResult(status="no_change", observed_at=observed_at)
+            # Global queue idleness does not prove this turn was ingested: another
+            # member can still be speaking or the proxy can enqueue it later.
+            # With no scoped completion evidence retain an honest unknown result
+            # at the deadline instead of permanently suppressing a later write.
             return MemoryCheckResult(status="processing", observed_at=observed_at)
         except Exception:
             return MemoryCheckResult(

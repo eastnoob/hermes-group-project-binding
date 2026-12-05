@@ -1,0 +1,121 @@
+[
+  {
+    "progress": "native_ingestion_accepted",
+    "run_id": "shared-audit-2026-12-05-070b6818",
+    "team_id": "team-vn2mv2sizi",
+    "task_id": "task-vn2nw3025a",
+    "source_agent_id": "agt-vn2muprf5b",
+    "accepted_ids": [
+      "msg-481528a471004bd89909eb9c4be53ff9"
+    ],
+    "asset_id": "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b"
+  },
+  {
+    "result": "verified",
+    "checked_at_utc": "2026-12-05T21:50:28.748Z",
+    "run_id": "shared-audit-2026-12-05-070b6818",
+    "auth": {
+      "config_file": "/data/config.yaml",
+      "core_endpoint": "http://memory-core:8420",
+      "metadata": "service bearer + user key + service id",
+      "data": "tdai.apiKey fallback coreSkill.serviceToken bearer + service id"
+    },
+    "team_id": "team-vn2mv2sizi",
+    "task_id": "task-vn2nw3025a",
+    "source_agent_id": "agt-vn2muprf5b",
+    "asset_id": "chat_memory-team-vn2mv2sizi-agt-vn2muprf5b",
+    "asset_visibility": "team",
+    "accepted_ids": [
+      "msg-481528a471004bd89909eb9c4be53ff9"
+    ],
+    "source_record_ids": [
+      "m_1796507152779_d20fe441"
+    ],
+    "source_record_content_sha256": [
+      "461eeb0e1632ab50fdcc60b450a94c3fa9f15edcee09f631a7f7b71a9399937f"
+    ],
+    "consumers": [
+      {
+        "agent_id": "agt-vn2mava67w",
+        "http_status": 200,
+        "code": 0,
+        "imported_record_ids": [
+          "m_1796507152779_d20fe441"
+        ],
+        "imported_from": "agt-vn2muprf5b",
+        "record_task_ids": [
+          "task-vn2nw3025a"
+        ]
+      },
+      {
+        "agent_id": "agt-vn2msyp8br",
+        "http_status": 200,
+        "code": 0,
+        "imported_record_ids": [
+          "m_1796507152779_d20fe441"
+        ],
+        "imported_from": "agt-vn2muprf5b",
+        "record_task_ids": [
+          "task-vn2nw3025a"
+        ]
+      },
+      {
+        "agent_id": "agt-vn2ng09yok",
+        "http_status": 200,
+        "code": 0,
+        "imported_record_ids": [
+          "m_1796507152779_d20fe441"
+        ],
+        "imported_from": "agt-vn2muprf5b",
+        "record_task_ids": [
+          "task-vn2nw3025a"
+        ]
+      },
+      {
+        "agent_id": "agt-vn2nx6m6z0",
+        "http_status": 200,
+        "code": 0,
+        "imported_record_ids": [
+          "m_1796507152779_d20fe441"
+        ],
+        "imported_from": "agt-vn2muprf5b",
+        "record_task_ids": [
+          "task-vn2nw3025a"
+        ]
+      }
+    ],
+    "source_calls": [
+      {
+        "agent_id": "agt-vn2muprf5b",
+        "task_id": "task-vn2nw3025a",
+        "http_status": 200,
+        "code": 0
+      },
+      {
+        "agent_id": "agt-vn2muprf5b",
+        "task_id": "task-vn2nw3025a",
+        "http_status": 200,
+        "code": 0
+      },
+      {
+        "agent_id": "agt-vn2muprf5b",
+        "task_id": "task-vn2nw3025a",
+        "http_status": 200,
+        "code": 0
+      },
+      {
+        "agent_id": "agt-vn2muprf5b",
+        "task_id": "task-vn2nw3025a",
+        "http_status": 200,
+        "code": 0
+      }
+    ],
+    "task_negative_control_passed": true,
+    "private_history_not_in_source": true,
+    "private_control_l0_proven": true,
+    "private_control_l1_proven": true,
+    "isolated_session_store": true,
+    "resources_retained": true,
+    "remote_state_path": "/tmp/hermes-native-shared-memory-audit-state.json"
+  }
+]

@@ -1,4 +1,4 @@
-# 群 Agent 管理员写入共享记忆 Implementation Plan — Draft
+# 群 Agent 管理员写入共享记忆 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python Hermes 插件、宿主运行上下文与模型工具、JavaScript 桌面插件、Tencent MemoryCore／Hub／Proxy。
 
-**Spec:** [修订设计](../specs/2026-12-05-shared-memory-repair-design.md)。供审阅，尚未实施；替代此前人类 owner 逐条保存草案。
+**Spec:** [修订设计](../specs/2026-12-05-shared-memory-repair-design.md)。已获用户批准。当前实现与验收记录见 [发布记录](../../shared-memory-release.md)，以下保留原任务验收条件。
 
 ## Global Constraints
 
@@ -105,4 +105,4 @@
 
 ## 实施边界
 
-先证明链路，再按依赖顺序实现。隔离验证失败只调整证据指向的缺口，不预设需要改腾讯权限或重造存储。当前仅交付设计和草案计划，没有实施或部署。
+先证明链路，再按依赖顺序实现。隔离验证失败只调整证据指向的缺口，不预设需要改腾讯权限或重造存储。发布记录区分隔离验证、部署与真实群验收；尚未完成的验收条件不以单元测试代替。

@@ -310,6 +310,8 @@ def _remote_asset_operation(config, context, asset_id, request_id, action, metho
     scope = normalize_shared_memory_bindings(_scope(context))
     if _asset_binding(scope, asset_id) is None:
         raise ValueError("shared Chat Memory asset is not bound to this project")
+    if _other_project_refs(context,asset_id):
+        raise ValueError("shared Chat Memory asset is used by another project")
     result = getattr(_client(config, client), method)(asset_id)
     _record(cache, request_id, action, result, asset_id=asset_id, status="complete")
     return result

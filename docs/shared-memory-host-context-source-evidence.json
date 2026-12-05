@@ -1,0 +1,701 @@
+{
+  "checked_at_utc": "2026-12-05T22:16:06Z",
+  "read_only": true,
+  "container": "agent-hermes-1",
+  "source_root": "/opt/hermes",
+  "files": {
+    "gateway/hosted_room_context.py": {
+      "sha256": "dc79884045b080efb7c26ed2dbf52288b5711af0f7990a96650445441a7ba468",
+      "excerpts": [
+        {
+          "line": 52,
+          "text": "def groups_state_result("
+        },
+        {
+          "line": 53,
+          "text": "        store: Persistence, room: Mapping[str, Any], service: Any, *, placement: HostedPlacement) -> dict[str, Any]:"
+        },
+        {
+          "line": 54,
+          "text": "    \"\"\"``groups.state``'s answer for a room both backends read the same way: the room, and for a live room"
+        },
+        {
+          "line": 55,
+          "text": "    its context and (with a room service) its driver status. ``change_events``: this process's change"
+        },
+        {
+          "line": 56,
+          "text": "    watcher pushes ``groups.changed`` when the room moves (``change_watcher._groups_sig``), so a client's"
+        },
+        {
+          "line": 57,
+          "text": "    poll is only a backstop. A forwarding backend strips it: the owner's pushes don't reach its clients.\"\"\""
+        },
+        {
+          "line": 58,
+          "text": "    result: dict[str, Any] = {\"room\": room, \"change_events\": True}"
+        },
+        {
+          "line": 59,
+          "text": "    if room.get(\"disbanded_at\") is None:"
+        },
+        {
+          "line": 60,
+          "text": "        result[\"context\"] = room_context(store, placement=placement, room_id=room[\"room_id\"])"
+        },
+        {
+          "line": 61,
+          "text": "        if service is not None:"
+        },
+        {
+          "line": 62,
+          "text": "            result[\"driver_status\"] = service.status(str(room[\"room_id\"]))"
+        },
+        {
+          "line": 63,
+          "text": "    return result"
+        },
+        {
+          "line": 64,
+          "text": ""
+        },
+        {
+          "line": 65,
+          "text": ""
+        },
+        {
+          "line": 66,
+          "text": "def set_room_context("
+        },
+        {
+          "line": 67,
+          "text": "    store: Persistence, *, placement: HostedPlacement, room_id: Any, event_id: Any, purpose: Any, notes: Any,"
+        },
+        {
+          "line": 68,
+          "text": "    routing: Any = None, lead_member_id: Any = None, now: float | None = None,"
+        },
+        {
+          "line": 69,
+          "text": ") -> dict[str, Any]:"
+        },
+        {
+          "line": 70,
+          "text": "    \"\"\"Record new room settings as one replayable room event. Omitted routing fields keep their current"
+        },
+        {
+          "line": 71,
+          "text": "    values, so a client that only edits purpose/notes never switches a lead room back to everyone. The store"
+        },
+        {
+          "line": 72,
+          "text": "    reads those values inside the settings write: a concurrent routing change cannot be written back stale."
+        },
+        {
+          "line": 73,
+          "text": "    A retried save (same ``event_id``) fills them from its own first write instead, so it returns that event"
+        },
+        {
+          "line": 74,
+          "text": "    even after another client changed the routing meanwhile.\"\"\""
+        },
+        {
+          "line": 75,
+          "text": "    state = _local_authority(store, placement, room_id)"
+        },
+        {
+          "line": 76,
+          "text": "    seated = {str(member.get(\"member_id\")) for member in state.get(\"members\") or ()}"
+        },
+        {
+          "line": 77,
+          "text": "    return dict(store.hosted_rooms.save_room_settings("
+        },
+        {
+          "line": 78,
+          "text": "        placement=placement, room_id=state[\"room_id\"], event_id=hosted_rooms._event_id(event_id), purpose=purpose,"
+        },
+        {
+          "line": 79,
+          "text": "        notes=notes, routing=routing, lead_member_id=lead_member_id, seated_member_ids=seated,"
+        },
+        {
+          "line": 80,
+          "text": "        authority_gateway_id=state[\"authority_gateway_id\"], authority_epoch=state[\"authority_epoch\"],"
+        },
+        {
+          "line": 81,
+          "text": "        now=hosted_rooms._now(now)))"
+        }
+      ]
+    },
+    "gateway/session_group_controls.py": {
+      "sha256": "b8cd03afa759e9dfffda4531c01a4c59d2129e27e2191cc3ea215b17a0088ee0",
+      "excerpts": [
+        {
+          "line": 62,
+          "text": "async def dispatch_group_control(connection, method, params):"
+        },
+        {
+          "line": 63,
+          "text": "    authority, actor = connection.authority, connection.actor"
+        },
+        {
+          "line": 64,
+          "text": "    capability = GROUP_METHODS.get(method, 'session:read')"
+        },
+        {
+          "line": 65,
+          "text": "    if capability not in actor.capabilities:"
+        },
+        {
+          "line": 66,
+          "text": "        raise AuthorityRefusal('permission_denied')"
+        },
+        {
+          "line": 67,
+          "text": "    if actor.profile_id != authority.profile_id:"
+        },
+        {
+          "line": 68,
+          "text": "        raise AuthorityRefusal('profile_mismatch')"
+        },
+        {
+          "line": 69,
+          "text": "    if method not in _FIELDS or not isinstance(params, dict) or set(params) - (_FIELDS[method] | {'profile'}):"
+        },
+        {
+          "line": 70,
+          "text": "        raise AuthorityRefusal('invalid_params')"
+        },
+        {
+          "line": 71,
+          "text": "    from persistence_assembly import profile_scope"
+        },
+        {
+          "line": 72,
+          "text": "    home = Path(authority.profile_id)"
+        },
+        {
+          "line": 73,
+          "text": "    if _store(authority).scope != await asyncio.to_thread(profile_scope, home=home):"
+        },
+        {
+          "line": 74,
+          "text": "        raise AuthorityRefusal('profile_mismatch')"
+        },
+        {
+          "line": 75,
+          "text": "    from hermes_cli.profiles import profile_matches_home"
+        },
+        {
+          "line": 76,
+          "text": "    profile = params.get('profile')"
+        },
+        {
+          "line": 77,
+          "text": "    if profile is not None and not isinstance(profile, str):"
+        },
+        {
+          "line": 78,
+          "text": "        raise AuthorityRefusal('invalid_params')"
+        },
+        {
+          "line": 79,
+          "text": "    if profile and not profile_matches_home(profile, home):"
+        },
+        {
+          "line": 80,
+          "text": "        raise AuthorityRefusal('profile_mismatch')"
+        },
+        {
+          "line": 143,
+          "text": "    owner = None"
+        },
+        {
+          "line": 144,
+          "text": "    if getattr(authority, 'hosted_room_service', None) is not None and 'room_id' in params:"
+        },
+        {
+          "line": 145,
+          "text": "        if room_authorizer is None:"
+        },
+        {
+          "line": 146,
+          "text": "            raise AuthorityRefusal('permission_denied')"
+        },
+        {
+          "line": 147,
+          "text": "        if method == 'groups.create':"
+        },
+        {
+          "line": 148,
+          "text": "            # The owner claim runs inside the room insert's write: a create rejected by"
+        },
+        {
+          "line": 149,
+          "text": "            # validation or storage must not leave an owner-only reservation behind."
+        },
+        {
+          "line": 150,
+          "text": "            owner = actor.subject"
+        },
+        {
+          "line": 151,
+          "text": "        else:"
+        },
+        {
+          "line": 152,
+          "text": "            room_authorizer(actor.subject, params['room_id'])"
+        },
+        {
+          "line": 249,
+          "text": "    def state():"
+        },
+        {
+          "line": 250,
+          "text": "        return groups_state_result("
+        },
+        {
+          "line": 251,
+          "text": "            store, rooms.room_state(store, placement='profile', **params), service, placement='profile')"
+        },
+        {
+          "line": 252,
+          "text": ""
+        },
+        {
+          "line": 253,
+          "text": "    handlers = {"
+        },
+        {
+          "line": 254,
+          "text": "        'groups.capabilities': capabilities,"
+        },
+        {
+          "line": 255,
+          "text": "        'groups.list': listing,"
+        },
+        {
+          "line": 256,
+          "text": "        'groups.create': create,"
+        },
+        {
+          "line": 257,
+          "text": "        'groups.state': state,"
+        },
+        {
+          "line": 258,
+          "text": "        'groups.log': lambda: rooms.read_events(store, placement='profile', **params),"
+        },
+        {
+          "line": 259,
+          "text": "        'groups.rename': lambda: {'room': rooms.rename_room(store, placement='profile', **params)},"
+        },
+        {
+          "line": 260,
+          "text": "        'groups.context': lambda: set_room_context(store, placement='profile', **params),"
+        }
+      ]
+    },
+    "persistence/sqlite/gateway/hosted_rooms.py": {
+      "sha256": "ed1d2cca65a20c49175da006f9147b878c16972765b809c8a38cfbf7935e6583",
+      "excerpts": [
+        {
+          "line": 105,
+          "text": "def _room_from_row(row: sqlite3.Row, *, idempotent: bool = False) -> dict[str, Any]:"
+        },
+        {
+          "line": 106,
+          "text": "    keys = row.keys()  # sqlite3.Row: ``x in row`` scans values, so ``.keys()`` is load-bearing."
+        },
+        {
+          "line": 107,
+          "text": "    return {"
+        },
+        {
+          "line": 108,
+          "text": "        \"room_id\": row[\"room_id\"], \"name\": row[\"name\"], \"members\": json.loads(row[\"members_json\"]),"
+        },
+        {
+          "line": 109,
+          "text": "        \"authority_gateway_id\": row[\"authority_gateway_id\"], \"authority_epoch\": int(row[\"authority_epoch\"]),"
+        },
+        {
+          "line": 110,
+          "text": "        \"revision\": int(row[\"revision\"]), \"created_at\": float(row[\"created_at\"]),"
+        },
+        {
+          "line": 111,
+          "text": "        \"updated_at\": float(row[\"updated_at\"]), \"idempotent\": idempotent,"
+        },
+        {
+          "line": 112,
+          "text": "        **({\"disbanded_at\": float(row[\"disbanded_at\"])} if \"disbanded_at\" in keys and row[\"disbanded_at\"] is not None"
+        },
+        {
+          "line": 113,
+          "text": "           else {}),"
+        },
+        {
+          "line": 114,
+          "text": "        **({\"latest_seq\": int(row[\"next_seq\"]) - 1} if \"next_seq\" in keys else {})}"
+        },
+        {
+          "line": 141,
+          "text": "def _event_content(row: sqlite3.Row) -> tuple[Any, Any, Any, Any]:"
+        },
+        {
+          "line": 142,
+          "text": "    \"\"\"The immutable (kind, actor_json, authority_epoch, payload_json) an event id is bound to.\"\"\""
+        },
+        {
+          "line": 143,
+          "text": "    return row[\"kind\"], row[\"actor_json\"], row[\"authority_epoch\"], row[\"payload_json\"]"
+        },
+        {
+          "line": 160,
+          "text": "def _append_locked("
+        },
+        {
+          "line": 161,
+          "text": "    conn: sqlite3.Connection, *, room_id: str, event_id: str, kind: str, actor: dict[str, Any], actor_json: str,"
+        },
+        {
+          "line": 162,
+          "text": "    payload_json: str, authority_gateway_id: str, authority_epoch: int, expected_latest_seq: int | None,"
+        },
+        {
+          "line": 163,
+          "text": "    control_reserve: bool, now: float) -> dict[str, Any]:"
+        },
+        {
+          "line": 164,
+          "text": "    \"\"\"Append one event in the caller's write: a stored ``event_id`` replays or conflicts, then the room, authority,"
+        },
+        {
+          "line": 165,
+          "text": "    cursor, attachment and capacity checks, the insert and the sequence advance.\"\"\""
+        },
+        {
+          "line": 166,
+          "text": "    existing = _load_event(conn, room_id, event_id)"
+        },
+        {
+          "line": 167,
+          "text": "    if existing is not None:"
+        },
+        {
+          "line": 168,
+          "text": "        if _event_content(existing) != (kind, actor_json, authority_epoch, payload_json):"
+        },
+        {
+          "line": 169,
+          "text": "            raise EventConflictError(\"event_id already exists with different content\")"
+        },
+        {
+          "line": 170,
+          "text": "        return _event_from_row(existing, idempotent=True)"
+        },
+        {
+          "line": 702,
+          "text": "    def save_room_settings(self, *, placement: HostedPlacement, room_id: str, event_id: str, purpose: str, notes: str, routing: str | None, lead_member_id: str | None, seated_member_ids: Collection[str], authority_gateway_id: str, authority_epoch: int, now: float | None = None) -> Mapping[str, JsonValue]:"
+        },
+        {
+          "line": 703,
+          "text": "        actor = dict(_CONTEXT_ACTOR)"
+        },
+        {
+          "line": 704,
+          "text": "        actor_json = _actor_json(actor)"
+        },
+        {
+          "line": 705,
+          "text": "        seated = frozenset(seated_member_ids)"
+        },
+        {
+          "line": 706,
+          "text": "        now = _now(now)"
+        },
+        {
+          "line": 707,
+          "text": ""
+        },
+        {
+          "line": 708,
+          "text": "        def write(conn: sqlite3.Connection) -> dict[str, Any]:"
+        },
+        {
+          "line": 709,
+          "text": "            first = _load_event(conn, room_id, event_id)"
+        },
+        {
+          "line": 710,
+          "text": "            original = (json.loads(first[\"payload_json\"])"
+        },
+        {
+          "line": 711,
+          "text": "                        if first is not None and first[\"kind\"] == CONTEXT_EVENT_KIND else None)"
+        },
+        {
+          "line": 712,
+          "text": "            current = ({**_EMPTY_CONTEXT, **original} if original is not None"
+        },
+        {
+          "line": 713,
+          "text": "                       else context_from_payload(_latest_payload(conn, room_id, CONTEXT_EVENT_KIND, None)))"
+        },
+        {
+          "line": 714,
+          "text": "            context = validate_context("
+        },
+        {
+          "line": 715,
+          "text": "                purpose, notes, current[\"routing\"] if routing is None else routing,"
+        },
+        {
+          "line": 716,
+          "text": "                current[\"lead_member_id\"] if lead_member_id is None else lead_member_id)"
+        },
+        {
+          "line": 717,
+          "text": "            if first is None and context[\"routing\"] == \"lead\" and context[\"lead_member_id\"] not in seated:"
+        },
+        {
+          "line": 718,
+          "text": "                raise HostedRoomError(\"the lead must be a member of this Group Chat\")"
+        },
+        {
+          "line": 719,
+          "text": "            payload = context if original is None else retry_fields(context, original)"
+        },
+        {
+          "line": 720,
+          "text": "            event = _append_locked("
+        },
+        {
+          "line": 721,
+          "text": "                conn, room_id=room_id, event_id=event_id, kind=CONTEXT_EVENT_KIND, actor=actor, actor_json=actor_json,"
+        },
+        {
+          "line": 722,
+          "text": "                payload_json=_payload_json(payload), authority_gateway_id=authority_gateway_id,"
+        },
+        {
+          "line": 723,
+          "text": "                authority_epoch=authority_epoch, expected_latest_seq=None, control_reserve=False, now=now)"
+        },
+        {
+          "line": 724,
+          "text": "            return {\"context\": context, \"event\": event}"
+        },
+        {
+          "line": 725,
+          "text": "        with translated():"
+        },
+        {
+          "line": 726,
+          "text": "            return self._files._hosted_write(placement, write, immediate=True)"
+        }
+      ]
+    },
+    "session_rules/hosted_rooms.py": {
+      "sha256": "2d1bb123170d45a2539ae7f5ec17626716ac76c7edeeed950cedf07b8ef0a693",
+      "excerpts": [
+        {
+          "line": 271,
+          "text": "def retry_fields(context: Mapping[str, str], original: Mapping[str, Any]) -> dict[str, str]:"
+        },
+        {
+          "line": 272,
+          "text": "    \"\"\"``context`` in the schema of ``original``, the first event of a retried save: one saved before routing"
+        },
+        {
+          "line": 273,
+          "text": "    existed has only purpose and notes, so a field still at its default is left out rather than read as a"
+        },
+        {
+          "line": 274,
+          "text": "    different save.\"\"\""
+        },
+        {
+          "line": 275,
+          "text": "    return {key: value for key, value in context.items() if key in original or value != _EMPTY_CONTEXT[key]}"
+        }
+      ]
+    },
+    "tui_gateway/contracts/groups_bot_relay.py": {
+      "sha256": "f898c6fe5ccf5411573f9ccea8a5bc370a3101c0e2802f936cc36a243c78f6d4",
+      "excerpts": [
+        {
+          "line": 58,
+          "text": "class Room(Result):"
+        },
+        {
+          "line": 59,
+          "text": "    \"\"\"``gateway/hosted_rooms.py::_room_from_row`` plus the branch-only keys ``create`` (legacy"
+        },
+        {
+          "line": 60,
+          "text": "    adoption), ``state`` (``authority_claim``) and ``rename`` (``event``) add.\"\"\""
+        },
+        {
+          "line": 61,
+          "text": ""
+        },
+        {
+          "line": 62,
+          "text": "    room_id: str"
+        },
+        {
+          "line": 63,
+          "text": "    name: str"
+        },
+        {
+          "line": 64,
+          "text": "    members: list[RoomMember]"
+        },
+        {
+          "line": 65,
+          "text": "    authority_gateway_id: str"
+        },
+        {
+          "line": 66,
+          "text": "    authority_epoch: int"
+        },
+        {
+          "line": 67,
+          "text": "    revision: int"
+        },
+        {
+          "line": 68,
+          "text": "    created_at: float"
+        },
+        {
+          "line": 69,
+          "text": "    updated_at: float"
+        },
+        {
+          "line": 70,
+          "text": "    idempotent: bool = False"
+        },
+        {
+          "line": 71,
+          "text": "    disbanded_at: float | None = None"
+        },
+        {
+          "line": 72,
+          "text": "    latest_seq: int | None = None"
+        },
+        {
+          "line": 73,
+          "text": "    adopted: bool | None = None"
+        },
+        {
+          "line": 74,
+          "text": "    claim_event: RoomEvent | None = None"
+        },
+        {
+          "line": 75,
+          "text": "    authority_claim: RoomEvent | None = None"
+        },
+        {
+          "line": 76,
+          "text": "    event: RoomEvent | None = None"
+        },
+        {
+          "line": 278,
+          "text": "class GroupsStateResult(Result):"
+        },
+        {
+          "line": 279,
+          "text": "    \"\"\"``change_events``: this backend broadcasts ``groups.changed`` when the room moves, so a client's poll is"
+        },
+        {
+          "line": 280,
+          "text": "    only a backstop (absent on older backends: keep polling at the old rate).\"\"\""
+        },
+        {
+          "line": 281,
+          "text": "    room: Room"
+        },
+        {
+          "line": 282,
+          "text": "    driver_status: RoomDriverStatus | None = None"
+        },
+        {
+          "line": 283,
+          "text": "    context: RoomContext | None = None"
+        },
+        {
+          "line": 284,
+          "text": "    change_events: bool | None = None"
+        },
+        {
+          "line": 323,
+          "text": "class GroupsContextParams(RoomParams):"
+        },
+        {
+          "line": 324,
+          "text": "    event_id: str"
+        },
+        {
+          "line": 325,
+          "text": "    purpose: str"
+        },
+        {
+          "line": 326,
+          "text": "    notes: str"
+        },
+        {
+          "line": 327,
+          "text": "    #: Omitted routing fields keep the room's current routing."
+        },
+        {
+          "line": 328,
+          "text": "    routing: Literal[\"everyone\", \"lead\", \"auto\"] | None = None"
+        },
+        {
+          "line": 329,
+          "text": "    lead_member_id: str | None = None"
+        },
+        {
+          "line": 330,
+          "text": ""
+        },
+        {
+          "line": 331,
+          "text": ""
+        },
+        {
+          "line": 332,
+          "text": "class GroupsContextResult(Result):"
+        },
+        {
+          "line": 333,
+          "text": "    context: RoomContext"
+        },
+        {
+          "line": 334,
+          "text": "    event: RoomEvent"
+        },
+        {
+          "line": 335,
+          "text": ""
+        },
+        {
+          "line": 336,
+          "text": ""
+        },
+        {
+          "line": 337,
+          "text": "method(\"groups.context\", params=GroupsContextParams, result=GroupsContextResult,"
+        },
+        {
+          "line": 338,
+          "text": "       doc=\"Set one hosted room's purpose and shared notes; members see them from the next message.\")"
+        }
+      ]
+    }
+  }
+}

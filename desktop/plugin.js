@@ -412,11 +412,9 @@ function RoleClaimPanel() {
   const [memoryAssets, setMemoryAssets] = useState([])
   const [sharedMemoryId, setSharedMemoryId] = useState('')
   const [memoryMode, setMemoryMode] = useState('private')
-  const [memoryDraftAsset, setMemoryDraftAsset] = useState(null)
   const [memoryBinding, setMemoryBinding] = useState(null)
-  const [memoryForm, setMemoryForm] = useState({
-    title: '', description: '', purpose: 'project_context', priority: '100', enabled: true,
-  })
+  const [writerMemberId, setWriterMemberId] = useState('')
+  const memoryForm = { purpose: 'project_context', priority: 100, enabled: true }
   const [memoryOperationBusy, setMemoryOperationBusy] = useState(false)
   const [memoryOperationMessage, setMemoryOperationMessage] = useState('')
   const [memoryStatuses, setMemoryStatuses] = useState([])
@@ -436,7 +434,7 @@ function RoleClaimPanel() {
   const memoryEpoch = useRef(createRequestEpoch())
   const memoryStatusEpoch = useRef(createRequestEpoch())
   const memoryBindingEpoch = useRef(createRequestEpoch())
-  const memoryDraftAssetRef = useRef(null)
+  const memoryActionEpoch = useRef(createRequestEpoch())
   const setupEpoch = useRef(createRequestEpoch())
 
   useEffect(() => {
@@ -457,6 +455,7 @@ function RoleClaimPanel() {
     setupEpoch.current.next()
     memoryEpoch.current.next()
     memoryBindingEpoch.current.next()
+    memoryActionEpoch.current.next()
     setRoomId(id)
     setCatalog(null)
     setOptions([])
@@ -464,9 +463,9 @@ function RoleClaimPanel() {
     setMemoryAssets([])
     setSharedMemoryId('')
     setMemoryMode('private')
-    setMemoryDraftAsset(null)
-    memoryDraftAssetRef.current = null
     setMemoryBinding(null)
+    setWriterMemberId('')
+    setMemoryOperationBusy(false)
     setMemoryOperationMessage('')
     memoryStatusEpoch.current.next()
     setMemoryStatuses([])
@@ -632,62 +631,15 @@ function RoleClaimPanel() {
     }
   }
 
-  const createMemoryDraft = async () => {
-    if (!teamId || !memoryForm.title.trim()) {
-      setSetupMessage('请填写共享记忆名称，并先选择 Team')
-      return
-    }
-    const requestEpoch = setupEpoch.current.next()
-    memoryEpoch.current.next()
-    const requestId = createSetupRequestId()
-    setSetupBusy(true)
-    setSetupMessage('正在创建共享记忆…')
-    try {
-      const result = await groupOwnerSetup(roomId, {
-        action: 'memory-create-draft',
-        request_id: requestId,
-        team_id: teamId,
-        title: memoryForm.title.trim(),
-        description: memoryForm.description,
-      })
-      if (!setupEpoch.current.isCurrent(requestEpoch)) return
-      const created = result?.memory_asset || result?.asset || result?.memoryAsset || result?.data?.memory_asset
-      if (!created?.id) throw new Error('共享记忆创建响应缺少稳定 ID')
-      memoryDraftAssetRef.current = created
-      setMemoryDraftAsset(created)
-      setMemoryAssets(previous => [
-        ...previous.filter(asset => asset.id !== created.id),
-        created,
-      ])
-      setSharedMemoryId(created.id)
-      setMemoryMode('existing')
-      setCreatedObjects(previous => [...previous, { kind: 'Shared Chat Memory', id: created.id, status: SETUP_STATUS_COPY.created }])
-      setSetupMessage(`共享记忆 ${created.id} ${SETUP_STATUS_COPY.created}`)
-    } catch (error) {
-      if (setupEpoch.current.isCurrent(requestEpoch)) reportSetupError(error)
-    } finally {
-      if (setupEpoch.current.isCurrent(requestEpoch)) setSetupBusy(false)
-    }
-  }
-
   const loadMemoryAssets = async id => {
     const requestId = memoryEpoch.current.next()
-    const protectedDraft = memoryDraftAssetRef.current
-    if (!protectedDraft) {
-      setMemoryAssets([])
-      setSharedMemoryId('')
-      setMemoryMode('private')
-      setMemoryDraftAsset(null)
-    }
+    setMemoryAssets([])
     if (!id) return
     try {
       const value = await groupQuery(roomId, { action: 'memory-assets', team_id: id })
       if (!memoryEpoch.current.isCurrent(requestId)) return
       const assets = memoryAssetItems(value)
-      const merged = protectedDraft && !assets.some(asset => asset.id === protectedDraft.id)
-        ? [...assets, protectedDraft]
-        : assets
-      setMemoryAssets(merged)
+      setMemoryAssets(assets)
       setMessage(`已加载 ${assets.length} 个共享 Chat Memory`)
     } catch (error) {
       if (!memoryEpoch.current.isCurrent(requestId)) return
@@ -705,6 +657,7 @@ function RoleClaimPanel() {
       const value = await groupOwnerMemory(id, { action: 'memory-binding' })
       if (!memoryBindingEpoch.current.isCurrent(requestId) || roomId !== id) return
       setMemoryBinding(value)
+      setWriterMemberId(value?.scope?.shared_memory_policy?.writer_member_id ?? '')
       const confirmedTeamId = value?.scope?.team_id
       if (confirmedTeamId && confirmedTeamId !== teamId) setTeamId(confirmedTeamId)
     } catch {
@@ -718,21 +671,25 @@ function RoleClaimPanel() {
       return
     }
     setMemoryOperationBusy(true)
-    setMemoryOperationMessage('正在同步共享记忆…')
+    const operationEpoch = memoryActionEpoch.current.next()
+    setMemoryOperationMessage('正在保存记忆配置…')
     const requestId = typeof globalThis.crypto?.randomUUID === 'function'
       ? globalThis.crypto.randomUUID()
       : `memory-${Date.now()}-${Math.random().toString(16).slice(2)}`
     try {
       await groupOwnerMemory(roomId, { action, request_id: requestId, ...fields })
-      await Promise.all([loadMemoryAssets(teamId), loadMemoryBinding(roomId)])
-      setMemoryOperationMessage('共享记忆已同步')
+      if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
+      await Promise.all([loadMemoryAssets(memoryBinding.scope.team_id), loadMemoryBinding(roomId)])
+      if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
+      setMemoryOperationMessage('配置已保存；内容提取和共享读取另行验证')
     } catch (error) {
+      if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
       const text = String(error).toLowerCase()
       setMemoryOperationMessage(text.includes('owner') || text.includes('auth')
         ? '当前房主权限未通过'
-        : '共享记忆操作失败，请刷新后重试')
+        : `共享记忆操作失败：${String(error)}。请刷新后重试`)
     } finally {
-      setMemoryOperationBusy(false)
+      if (memoryActionEpoch.current.isCurrent(operationEpoch)) setMemoryOperationBusy(false)
     }
   }
 
@@ -784,24 +741,11 @@ function RoleClaimPanel() {
 
   const submit = async () => {
     if (!validateSelections()) return
-    if (memoryMode === 'create' && !memoryForm.title.trim()) {
-      setMessage('请填写共享记忆名称，或改用私有记忆/已有资产')
-      return
-    }
     const requestEpoch = setupEpoch.current.next()
     setBusy(true)
     setMessage('正在重新校验提案并等待房主确认…')
     const submitRequestId = createSetupRequestId()
-    const memorySetup = memoryMode === 'create'
-      ? {
-        mode: 'create',
-        title: memoryForm.title.trim(),
-        description: memoryForm.description,
-        purpose: memoryForm.purpose,
-        priority: Number(memoryForm.priority),
-        enabled: memoryForm.enabled,
-      }
-      : memoryMode === 'existing' && sharedMemoryId
+    const memorySetup = memoryMode === 'existing' && sharedMemoryId
         ? {
           mode: 'existing',
           asset_id: sharedMemoryId,
@@ -841,11 +785,22 @@ function RoleClaimPanel() {
   }
 
   const projectBindings = memoryBinding?.scope?.shared_memory_bindings ?? []
-  const visibleMemoryAssets = useMemo(() => {
-    const byId = new Map((memoryAssets || []).map(asset => [asset.id, asset]))
-    if (memoryDraftAsset?.id) byId.set(memoryDraftAsset.id, memoryDraftAsset)
-    return [...byId.values()]
-  }, [memoryAssets, memoryDraftAsset])
+  const visibleMemoryAssets = useMemo(() => (memoryAssets || []).filter(asset => String(asset.id).startsWith('chat_memory-')), [memoryAssets])
+  const sharedPolicy = memoryBinding?.scope?.shared_memory_policy ?? {}
+  const sharedSource = memoryBinding?.scope?.shared_memory_source
+  const currentWriter = members.find(member => member.member_id === sharedPolicy.writer_member_id)
+  const sharedRequests = Array.isArray(memoryBinding?.shared_requests)
+    ? memoryBinding.shared_requests
+    : Object.values(memoryBinding?.shared_requests ?? {})
+  const sharedStateLabel = status => ({
+    accepted: '已接收，等待腾讯提取', extracting: '腾讯提取中',
+    content_ready: '长期记忆已形成，读取待验证', verified: '共享读取已验证',
+    reconciling: '写入结果待对账', failed: '失败',
+  }[status] || status || '待验证')
+  const noticeStateLabel = status => ({
+    sent: '已发送', failed: '发送失败', unknown: '发送结果未知', sending: '发送中',
+    pending: '等待发送', silent: '本次无需提示', disabled: '未启用',
+  }[status] || status)
   const selectedLinkIds = members
     .map(member => selections[member.member_id]?.task_link_id)
     .filter(Boolean)
@@ -883,7 +838,8 @@ function RoleClaimPanel() {
             setTeamId(event.target.value)
             setTaskId('')
             setOptions([])
-            memoryDraftAssetRef.current = null
+            setSharedMemoryId('')
+            setMemoryMode('private')
             setTaskDraftOpen(false)
             setTaskForm({ ...TASK_FORM_INITIAL })
             setSetupMessage('')
@@ -896,80 +852,24 @@ function RoleClaimPanel() {
           teams.map(item => h('option', { key: item.team.team_id, value: item.team.team_id }, `${item.team.name || '未命名 Team'} · ${item.team.team_id}`))
         ),
         h(SelectField, {
-          label: `共享 Chat Memory（${visibleMemoryAssets.length} 个可用）`,
+          label: `已有团队记忆（可选，${visibleMemoryAssets.length} 个来源）`,
           value: memoryMode === 'existing' ? sharedMemoryId : '',
           disabled: !teamId || busy || setupBusy,
           onChange: event => {
             setSharedMemoryId(event.target.value)
             setMemoryMode(event.target.value ? 'existing' : 'private')
-            setMemoryDraftAsset(null)
           },
           hint: memoryMode === 'existing' && sharedMemoryId
-            ? '已选择团队共享记忆'
-            : memoryMode === 'create'
-              ? '新资产会在房主确认时创建'
-              : '默认只使用各角色私有记忆',
+            ? '团队可读。请确认此来源中的内容适合共享。'
+            : '确认项目后，在“公共记忆管理员”选择写入 Agent；以后在群里 @管理员 保存公共约定。',
         },
-          h('option', { value: '' }, '仅使用各角色私有记忆'),
+          h('option', { value: '' }, '稍后配置公共记忆管理员'),
           visibleMemoryAssets.map(asset => h('option', { key: asset.id, value: asset.id }, `${asset.title || '未命名记忆'} · ${asset.id}`))
         ),
-        memoryDraftAsset && h('div', { role: 'status', style: { margin: '6px 0', fontSize: 12, color: '#4b5563' } }, `${memoryDraftAsset.title || memoryDraftAsset.id} · ${SETUP_STATUS_COPY.created}`),
-        h(Button, {
-          disabled: !teamId || setupBusy,
-          onClick: () => {
-            setSharedMemoryId('')
-            setMemoryDraftAsset(null)
-            setMemoryMode(mode => mode === 'create' ? 'private' : 'create')
-          },
-        }, memoryMode === 'create' ? '使用私有记忆或已有资产' : '新建空的共享 Chat Memory'),
-        memoryMode === 'create' && h('div', { style: { margin: '10px 0 4px', padding: 12, borderRadius: 8, backgroundColor: '#fff', border: '1px solid #d1d5db' } },
-          h('div', { style: { marginBottom: 8, fontSize: 13, color: '#4b5563' } }, '新资产在最终房主确认时创建。提交时创建，创建前不会写入群绑定。'),
-          h('input', {
-            value: memoryForm.title,
-            placeholder: '共享记忆名称',
-            'aria-label': '绑定页共享记忆名称',
-            onChange: event => setMemoryForm({ ...memoryForm, title: event.target.value }),
-            style: { ...SELECT_STYLE, marginBottom: 8 },
-          }),
-          h('textarea', {
-            value: memoryForm.description,
-            placeholder: '共享记忆说明（可选）',
-            'aria-label': '绑定页共享记忆说明',
-            onChange: event => setMemoryForm({ ...memoryForm, description: event.target.value }),
-            style: { ...SELECT_STYLE, minHeight: 60, marginBottom: 8 },
-          }),
-          h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
-            h(SelectField, {
-              label: '共享记忆用途', value: memoryForm.purpose,
-              onChange: event => setMemoryForm({ ...memoryForm, purpose: event.target.value }),
-            },
-              h('option', { value: 'project_context' }, 'project_context'),
-              h('option', { value: 'evidence' }, 'evidence'),
-              h('option', { value: 'decisions' }, 'decisions'),
-              h('option', { value: 'drafting' }, 'drafting'),
-            ),
-            h('label', { style: { display: 'block', fontSize: 14, fontWeight: 600 } },
-              '共享记忆优先级',
-              h('input', {
-                type: 'number', min: 0, max: 1000, value: memoryForm.priority,
-                'aria-label': '绑定页共享记忆优先级',
-                onChange: event => setMemoryForm({ ...memoryForm, priority: event.target.value }),
-                style: { ...SELECT_STYLE, marginTop: 6 },
-              }),
-            ),
-          ),
-          h('label', { style: { display: 'block', margin: '10px 0 0', fontSize: 14 } },
-            h('input', {
-              type: 'checkbox', checked: memoryForm.enabled,
-              onChange: event => setMemoryForm({ ...memoryForm, enabled: event.target.checked }),
-            }),
-            ' 启用这项项目共享记忆绑定',
-          ),
-          h(Button, {
-            disabled: setupBusy || !memoryForm.title.trim(),
-            onClick: createMemoryDraft,
-          }, setupBusy ? '创建中…' : '创建共享记忆'),
-        ),
+        h('p', { style: { margin: '8px 0', fontSize: 13, color: '#4b5563' } },
+          currentWriter
+            ? `当前公共记忆管理员：@${currentWriter.handle || currentWriter.profile}。在群里说明“记为公共记忆”，由管理员调用保存工具。`
+            : '公共记忆由选定的管理员 Agent 提交。首次保存时建立独立来源，各成员自己的会话记忆继续保留。'),
         h(SelectField, {
           label: '项目 Task',
           value: taskId,
@@ -1106,7 +1006,7 @@ function RoleClaimPanel() {
           h('h3', { style: { margin: '0 0 8px', fontSize: 15 } }, '确认摘要'),
           h('div', { style: { fontSize: 13, color: '#4b5563' } }, `Team：${teamId || '未选择'} · Task：${taskId || '未选择'}`),
           h('div', { style: { fontSize: 13, color: '#4b5563' } }, `profile 角色：${selectedLinkIds.length}/${members.length}`),
-          h('div', { style: { fontSize: 13, color: '#4b5563' } }, `创建远程对象：${createdObjects.length + (memoryMode === 'create' ? 1 : 0)}`),
+          h('div', { style: { fontSize: 13, color: '#4b5563' } }, `创建远程对象：${createdObjects.length}`),
           h('div', { style: { fontSize: 13, color: '#4b5563' } }, `写入群绑定：${rolesReady ? '等待房主确认' : '尚未就绪'}`),
           createdObjects.map(item => h('div', { key: `${item.kind}-${item.id}`, style: { fontSize: 12, color: '#6b7280' } }, `${item.kind} ${item.id} · ${item.status}`)),
         ),
@@ -1114,85 +1014,77 @@ function RoleClaimPanel() {
         ),
       )
     ),
-    memoryBinding?.confirmed && memoryBinding?.can_manage && h('div', { style: SECTION_STYLE },
-      h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '4. 项目共享记忆管理'),
-      h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '新建资产默认为空。复用同一资产会共享其中的记忆内容，需要隔离时请创建新资产。'),
+    memoryBinding?.confirmed && h('div', { style: SECTION_STYLE },
+      h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '4. 公共记忆管理员'),
+      h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, `已确认项目：${memoryBinding.scope?.team_id || '未知 Team'} · ${memoryBinding.scope?.task_id || '未知 Task'}`),
+      h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '团队可读：当前群成员共同读取独立公共来源；Team 内其他已获授权者也可能读取。只有选定的管理员 Agent 可以通过本插件保存公共内容。'),
       h('div', { style: { marginBottom: 18 } },
-        h('input', {
-          value: memoryForm.title,
-          placeholder: '共享记忆名称',
-          'aria-label': '共享记忆名称',
-          onChange: event => setMemoryForm({ ...memoryForm, title: event.target.value }),
-          style: { ...SELECT_STYLE, marginBottom: 8 },
-        }),
-        h('textarea', {
-          value: memoryForm.description,
-          placeholder: '说明（可选）',
-          'aria-label': '共享记忆说明',
-          onChange: event => setMemoryForm({ ...memoryForm, description: event.target.value }),
-          style: { ...SELECT_STYLE, minHeight: 70, marginBottom: 8 },
-        }),
-        h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 } },
-          h(SelectField, {
-            label: '用途', value: memoryForm.purpose,
-            onChange: event => setMemoryForm({ ...memoryForm, purpose: event.target.value }),
-          },
-            h('option', { value: 'project_context' }, 'project_context'),
-            h('option', { value: 'evidence' }, 'evidence'),
-            h('option', { value: 'decisions' }, 'decisions'),
-            h('option', { value: 'drafting' }, 'drafting'),
-          ),
-          h('label', { style: { display: 'block', fontSize: 14, fontWeight: 600 } },
-            '优先级',
-            h('input', {
-              type: 'number', min: 0, max: 1000, value: memoryForm.priority,
-              'aria-label': '优先级',
-              onChange: event => setMemoryForm({ ...memoryForm, priority: event.target.value }),
-              style: { ...SELECT_STYLE, marginTop: 6 },
-            }),
-          ),
-        ),
-        h('label', { style: { display: 'block', margin: '10px 0', fontSize: 14 } },
-          h('input', {
-            type: 'checkbox', checked: memoryForm.enabled,
-            onChange: event => setMemoryForm({ ...memoryForm, enabled: event.target.checked }),
-          }),
-          ' 启用这项绑定',
+        h('div', { style: { marginBottom: 8, fontSize: 13 } },
+          `当前管理员：${currentWriter ? '@' + (currentWriter.handle || currentWriter.profile) : sharedPolicy.writer_member_id ? '原管理员已不在当前群，请重新选择' : '未配置'}`),
+        h(SelectField, {
+          label: '共享记忆管理员 Agent', value: writerMemberId,
+          disabled: memoryOperationBusy || !memoryBinding.can_manage,
+          onChange: event => setWriterMemberId(event.target.value),
+          hint: '房主只需选择管理员；日后由管理员 Agent 在群内调用保存工具。更换管理员保留公共历史。',
+        },
+          h('option', { value: '' }, '请选择当前群中的 Agent'),
+          members.map(member => h('option', { key: member.member_id, value: member.member_id }, `@${member.handle || member.profile} · ${member.profile}`)),
         ),
         h(Button, {
-          disabled: memoryOperationBusy || !memoryForm.title.trim(),
-          onClick: () => memoryAction('memory-create', {
-            title: memoryForm.title,
-            description: memoryForm.description,
-            purpose: memoryForm.purpose,
-            priority: Number(memoryForm.priority),
-            enabled: memoryForm.enabled,
+          disabled: memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest || !members.some(member => member.member_id === writerMemberId),
+          onClick: () => memoryAction('configure-shared-memory-admin', {
+            member_id: writerMemberId,
+            expected_scope_digest: memoryBinding.scope_digest,
           }),
-        }, memoryOperationBusy ? '处理中…' : '新建并绑定共享记忆'),
+        }, memoryOperationBusy ? '保存中…' : '保存管理员'),
+        !memoryBinding.can_manage && h('div', { style: { marginTop: 8, fontSize: 13, color: '#6b7280' } }, '管理员设置由当前群房主修改。'),
+        h('p', { style: { fontSize: 13, color: '#4b5563' } },
+          currentWriter
+            ? `在群里说“@${currentWriter.handle || currentWriter.profile}，把以下规则记为公共记忆：……”；管理员会调用 group_shared_memory_save。`
+            : '保存管理员后，即可在群里 @管理员 请求保存公共约定。'),
+        h('div', { style: { fontSize: 13, color: '#4b5563' } }, sharedSource?.asset_id
+          ? `公共来源已建立 · ${sharedSource.asset_id}`
+          : '公共来源：等待管理员首次提交内容'),
+        h('div', { style: { marginTop: 6, fontSize: 12, color: '#6b7280' } }, '配置保存、内容接收、长期提取和成员读取验证分别记录。来源已建立不代表内容已经可读。'),
       ),
-      h('div', { style: { marginBottom: 12, fontWeight: 600 } }, '当前资产'),
-      memoryAssets.map(asset => {
+      h(Button, { disabled: memoryOperationBusy, onClick: () => loadMemoryBinding(roomId) }, '刷新公共记忆状态'),
+      sharedRequests.slice(0, 12).map((request, index) => {
+        const consumers = request?.member_results ?? request?.members ?? request?.consumers ?? {}
+        const rows = Array.isArray(consumers) ? consumers : Object.entries(consumers).map(([id, value]) => ({ member_id: id, ...(typeof value === 'object' && value ? value : { status: value === true ? 'verified' : value }) }))
+        return h('div', { key: request?.request_id || index, style: { margin: '8px 0', padding: '10px 12px', borderRadius: 8, backgroundColor: request?.status === 'failed' ? '#fef2f2' : '#eff6ff' } },
+          h('div', { style: { fontWeight: 600 } }, sharedStateLabel(request?.status)),
+          request?.request_id && h('div', { style: { fontSize: 12, color: '#6b7280' } }, `提交：${request.request_id}`),
+          request?.notice_status && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `群汇报：${noticeStateLabel(request.notice_status)}${request.notice_error_code ? ' · ' + request.notice_error_code : ''}`),
+          (request?.error || request?.error_code) && h('div', { style: { fontSize: 12, color: '#b91c1c' } }, String(request.error || request.error_code)),
+          rows.map((row, i) => h('div', { key: row.member_id || row.agent_id || i, style: { fontSize: 12, color: '#4b5563' } }, `${members.find(member => member.member_id === row.member_id)?.handle || row.member_id || row.agent_id || '成员'}：${sharedStateLabel(row.status || (row.verified ? 'verified' : ''))}${row.error || row.error_code ? ' · ' + (row.error || row.error_code) : ''}`)),
+        )
+      }),
+      memoryOperationMessage && h('div', { role: 'status', style: { marginTop: 10, color: '#4b5563' } }, memoryOperationMessage),
+      h('details', { style: { marginTop: 16 } },
+      h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, '高级：已有资产与绑定管理'),
+      h('p', { style: { fontSize: 12, color: '#6b7280' } }, '已有资产按原权限使用。旧 mem-* 仅为元数据占位，不能据此判断公共内容已保存。'),
+      (teamId === memoryBinding.scope?.team_id ? memoryAssets : []).map(asset => {
         const binding = projectBindings.find(item => item.memory_id === asset.id)
         return h('div', {
           key: asset.id,
           style: { margin: '8px 0', padding: '10px 12px', borderRadius: 8, backgroundColor: '#fff', border: '1px solid #d1d5db' },
         },
           h('div', { style: { fontWeight: 600 } }, `${asset.title || '未命名记忆'} · ${asset.id}`),
-          h('div', { style: { fontSize: 12, color: '#4b5563' } }, `${asset.description || '无说明'} · 同步状态：${memoryBinding.memory_sync_state || 'confirmed'}`),
+          h('div', { style: { fontSize: 12, color: '#4b5563' } }, `${asset.description || '无说明'} · 绑定配置：${memoryBinding.memory_sync_state || 'confirmed'}${String(asset.id).startsWith('mem-') ? ' · 元数据占位' : ' · 团队可读'}`),
           h('div', { style: { fontSize: 12, color: '#6b7280' } }, `L0-L3：${JSON.stringify(asset.content_counts || asset.counts || {})} · 更新时间：${asset.last_updated || asset.updated_at || '未知'} · 最近失败：${asset.last_failure || '无'}`),
           binding && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `用途：${binding.purpose} · 优先级：${binding.priority} · ${binding.enabled ? '已启用' : '已停用'} · Agent：${(binding.bound_agent_ids || []).join(', ') || '无'}`),
           h('div', { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' } },
-            !binding && h(Button, { disabled: memoryOperationBusy, onClick: () => memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }) }, '绑定到本项目'),
-            binding && h(Button, { disabled: memoryOperationBusy, onClick: () => confirmMemoryAction('解除本项目绑定', 'memory-unbind', { asset_id: asset.id }) }, '解除本项目绑定'),
-            binding && h(Button, { disabled: memoryOperationBusy, onClick: () => confirmMemoryAction('清空内容', 'memory-clear', { asset_id: asset.id }) }, '清空内容'),
-            binding && h(Button, { disabled: memoryOperationBusy, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),
-            binding && h(Button, { disabled: memoryOperationBusy, onClick: () => confirmMemoryAction('删除', 'memory-delete', { asset_id: asset.id }) }, '删除'),
+            !binding && String(asset.id).startsWith('chat_memory-') && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }) }, '绑定到本项目'),
+            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('解除本项目绑定', 'memory-unbind', { asset_id: asset.id }) }, '解除本项目绑定'),
+            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('清空内容', 'memory-clear', { asset_id: asset.id }) }, '清空内容'),
+            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),
+            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('删除', 'memory-delete', { asset_id: asset.id }) }, '删除'),
           ),
         )
       }),
-      h(Button, { disabled: memoryOperationBusy, onClick: () => memoryAction('memory-reconcile') }, '重同步 Agent'),
-      memoryOperationMessage && h('div', { role: 'status', style: { marginTop: 10, color: '#4b5563' } }, memoryOperationMessage),
+      h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-reconcile') }, '重新核对 Agent 绑定'),
       h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, 'L0-L3 计数会在刷新后显示于资产状态中。'),
+      ),
     ),
     roomId && h('div', { style: SECTION_STYLE },
       h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '5. 记忆状态'),
@@ -1213,6 +1105,7 @@ function RoleClaimPanel() {
       },
         h('div', { style: { fontWeight: 600 } }, `${row.key?.member_id || '未知角色'} · ${row.status || 'unknown'}`),
         h('div', { style: { fontSize: 12, color: '#4b5563' } }, `层级：${row.layer || '未确认'}${row.panel_only ? ' · 面板模式' : ''}`),
+        row.notice_status && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `群汇报：${noticeStateLabel(row.notice_status)}${row.notice_error_code ? ' · ' + row.notice_error_code : ''}`),
         h('div', { style: { fontSize: 12, color: '#6b7280' } }, `更新时间：${row.updated_at ? new Date(row.updated_at * 1000).toLocaleString() : '未知'}`),
         row.error_code && h('div', { style: { fontSize: 12, color: '#b91c1c' } }, `错误：${row.error_code}`),
       )),
