@@ -127,7 +127,7 @@ back and reconciled; retries never blindly reapply an older edit.
 ## Public memory administrator
 
 In the confirmed room, open **公共记忆管理员**, choose one current group Agent,
-and click **保存管理员**. This role belongs to the Agent; the human room owner
+choose **公共记忆写入权限**, and click **保存权限并同步 Agent 说明**. This role belongs to the Agent; the human room owner
 only configures it. An old binding starts without an administrator.
 
 Every admitted group request receives one short instruction derived from the
@@ -143,11 +143,36 @@ Then address that Agent in the group, for example:
 @管理员，把以下规则记为公共记忆：本项目的工作目录是 /srv/project/example。
 ```
 
-The administrator uses `group_shared_memory_save(content)`; every current
+The configured mode is `admin_only` (the legacy default) or `all_members`.
+Changing mode and administrator is one owner-authorized transaction. Installing
+an update never changes an existing room's writing permissions. In `all_members`,
+every current bound Agent may submit; a current administrator is still required.
+
+An authorized member uses `group_shared_memory_save(content)`; every current
 member can use `group_shared_memory_status(request_id)`. The host derives
 identity and the destination from the authenticated turn and confirmed room
 binding. The tools accept no room, Team, Task, Agent, or source override.
-Other members' save attempts are rejected by the backend.
+In `admin_only`, other members' save attempts are rejected by the backend.
+
+Saving permissions can synchronize one generic managed block into the bound
+native Agent prompts. It preserves existing profile text and contains no room
+administrator identity. Cache refresh and partial failures are reported
+separately; use **同步 Agent 协作说明** to retry. Ordinary turns never update native
+profiles or write policy into semantic memory.
+
+In `all_members`, non-administrator submissions leave durable pending review
+receipts. The administrator's next ordinary group turn includes up to three
+oldest receipt IDs; an explicit `group_shared_memory_status` query by the current
+administrator confirms the review. Background polling and UI notifications do
+not mark anything reviewed. This confirms the actor/submission state was queried,
+not content approval or immediate delivery; raw content is not copied into the
+receipt. Reassigning the administrator preserves outstanding reviews.
+
+There are no added model rounds or per-turn network calls. The local cost probe
+is `tests/integration/shared_memory_cost_probe.py`; measured tokenizer counts and
+pure construction p50/p95 are in `docs/shared-memory-coordination-cost.json`.
+The single dynamic hint is capped at1536 UTF-8 bytes, and only display labels may
+be truncated. Receipts stay in local durable state, outside the4KB host notes.
 
 The first explicit submission establishes a clean native source for the
 room and Task. This storage identity is not an extra speaking bot. Every

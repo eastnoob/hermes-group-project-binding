@@ -11,7 +11,17 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
-Version 0.1.18 supplies the current group administrator instruction on each
+Version 0.1.19 adds owner-selectable `admin_only` / `all_members` writing,
+native generic Agent guidance synchronization on explicit owner actions, and
+durable review receipts for non-administrator submissions. Upgrading preserves
+existing administrator-only policy; choose all-members mode in the panel.
+**保存权限并同步 Agent 说明** saves permissions first, then reports profile/cache
+outcomes separately. **同步 Agent 协作说明** retries guidance/cache refresh.
+No new model turn or per-turn network call is added. Native profile changes
+can affect the same Agent in other rooms, so managed text contains only generic
+tool instructions, never a room's administrator identity.
+
+Version 0.1.18 supplied the current group administrator instruction on each
 admitted request, including requests from existing group sessions. Version
 0.1.17 displays native asset update timestamps; 0.1.16 handles the host's 4 KiB
 room notes limit with a compatible compressed binding snapshot.

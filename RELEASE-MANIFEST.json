@@ -1,19 +1,19 @@
 {
   "manifest_version": 1,
   "plugin": "hermes-group-project-binding",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "files": [
     {
       "path": "INSTALL.md",
-      "sha256": "3a78e4e976a687721199a6fa04e744150ffaa30cf3584c7bfa0f26bedb34aa6f"
+      "sha256": "0d0fd8b3664b6ce00940d33986e6d8ce31429ab631c10f7869d26d88bb2ee372"
     },
     {
       "path": "README.md",
-      "sha256": "1629e913111b28ee0b4a31231b2a3958a9137a9dd2b19366c8dc6fbfdbe80d6a"
+      "sha256": "93d208f9d946ae9dabb16edd37800dfe229034995096a58a3231cbcc5128ad0d"
     },
     {
       "path": "__init__.py",
-      "sha256": "541489a3f3f3563d7956bc94477c960935e47115d3cc67f6587539ad5fa84559"
+      "sha256": "b761eaafbb4f84b7631fa69406f35772f1e47992da54e36e0b2196ea9d861f87"
     },
     {
       "path": "agent_profiles.py",
@@ -29,7 +29,7 @@
     },
     {
       "path": "desktop/plugin.js",
-      "sha256": "7ded8ca988a89b5880ef18258e8a5302fc6304c1fac33580af4fa96d19e0b407"
+      "sha256": "3fd234099e37ca8e5b055360d6e8d094f3d819d87dc9104afc79a9c267e3ba28"
     },
     {
       "path": "memory_assets.py",
@@ -57,7 +57,7 @@
     },
     {
       "path": "plugin.yaml",
-      "sha256": "049d8dfcd01fd4ed5dd8589938c845af4ddbd90a8d8f2fa259b2784e8b9f168b"
+      "sha256": "92739995e7468e7d7e1542b86ad8002adf4ebbcf5728c2d414495cb3741433c4"
     },
     {
       "path": "runtime_logs.py",
@@ -65,11 +65,15 @@
     },
     {
       "path": "shared_memory_access.py",
-      "sha256": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4"
+      "sha256": "b8a310473d4e27f449a1d7f7c3b904024208667a352c4bbc802e0773eea54a74"
     },
     {
       "path": "shared_memory_activation.py",
       "sha256": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26"
+    },
+    {
+      "path": "shared_memory_guidance.py",
+      "sha256": "e232eaaa4061df422fa132863977a5ffd9b8b2d48096d293e3cb88d27c01c3a5"
     },
     {
       "path": "shared_memory_runtime.py",
@@ -77,11 +81,11 @@
     },
     {
       "path": "shared_memory_source.py",
-      "sha256": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4"
+      "sha256": "50e60b10c8bc7c3cf1c3e23ec7a30b5de54484827a54a65e01f76703c423f9c1"
     },
     {
       "path": "shared_memory_tools.py",
-      "sha256": "8f73ce8b63910ce62b3ce4d388ecb1385ca56fc57b796da8cb25f1b7bf9a33e3"
+      "sha256": "f8c7b00912be695797710435929173cf5b57c66e9e87a923b3d6cdbd52a60a0e"
     }
   ]
 }

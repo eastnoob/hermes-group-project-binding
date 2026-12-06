@@ -20,6 +20,7 @@ import threading
 
 try:
     from .agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
+    from .shared_memory_guidance import sync_group_guidance
     from .shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
     from .shared_memory_runtime import current_host_context
     from .shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
@@ -29,6 +30,7 @@ try:
     from .memory_scope_transaction import save_scope_update, recover_scope_update
 except ImportError:
     from agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
+    from shared_memory_guidance import sync_group_guidance
     from shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
     from shared_memory_runtime import current_host_context
     from shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
@@ -178,7 +180,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "admin-turn-instruction-0.1.18-20261206"
+BUILD_ID = "shared-memory-coordination-0.1.19-20261206"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -195,6 +197,7 @@ MEMORY_STATUS_CONTEXT_MAX = 256
 MEMORY_STATUS_CONTEXT_TTL = 86400.0
 MEMORY_MANAGEMENT_ACTIONS = {
     "configure-shared-memory-admin",
+    "sync-shared-memory-guidance",
     "initialize-shared-memory",
     "memory-create",
     "memory-bind",
@@ -710,11 +713,30 @@ async def _memory_management_command(config, room_id, action, payload, session_i
             raise ValueError("project authority epoch is stale")
         if _project_identity(scope) != _project_identity(stored_scope):
             raise ValueError("project membership or role scope changed; refresh before managing memory")
-        if action == 'configure-shared-memory-admin':
-            updated = configure_shared_memory_admin(config, {'owner_verified':True,'state':state,'scope':scope},
-                payload.get('member_id'), payload.get('expected_scope_digest'))
-            await _save_memory_scope(owner,config,state,record,updated,owner_subject,request_id,session_id or None)
-            return {'scope':updated,'request_id':request_id,'scope_digest':proposal_digest(updated)}
+        if action in {'configure-shared-memory-admin','sync-shared-memory-guidance'}:
+            sync_guidance=payload.get('sync_agent_guidance',False)
+            if not isinstance(sync_guidance,bool):
+                raise ValueError('sync_agent_guidance must be boolean')
+            if 'mode' in payload and payload['mode'] not in ('admin_only','all_members'):
+                raise ValueError('shared memory writer mode is invalid')
+            if action == 'configure-shared-memory-admin':
+                updated = configure_shared_memory_admin(config, {'owner_verified':True,'state':state,'scope':scope},
+                    payload.get('member_id'), payload.get('expected_scope_digest'),mode=payload.get('mode'))
+                await _save_memory_scope(owner,config,state,record,updated,owner_subject,request_id,session_id or None)
+            else:
+                if payload.get('expected_scope_digest') != proposal_digest(scope):
+                    raise ValueError('shared memory scope changed; refresh before synchronizing Agent guidance')
+                updated=scope
+                sync_guidance=True
+            response={'scope':updated,'request_id':request_id,'scope_digest':proposal_digest(updated)}
+            if sync_guidance:
+                try:
+                    response['guidance_sync']=sync_group_guidance(config,state['room'],updated,request_id,state_dir(config))
+                except Exception:
+                    # The permission transaction is already committed. Profile/cache
+                    # failures must not make the UI claim policy saving failed.
+                    response['guidance_sync']={'status':'partial','agents':{},'error_code':'native_guidance_sync_failed'}
+            return response
         asset_ids = shared_memory_binding_ids(scope, enabled_only=False)
         operation_log = load_operation_log(config, room_id)
         config["_active_memory_operation_log"] = operation_log
@@ -2324,6 +2346,9 @@ def group_shared_memory_status(args, session_id='', **_):
         with shared_policy_lock(config):
             runtime = asyncio.run(_shared_runtime(config,host))
             result = _shared_status_for_runtime(config,runtime,args['request_id'],acknowledge_review=True)
+        active=SCOPES.get(host['session_id'])
+        if result.get('admin_review') == 'reviewed' and active and active[0] == host['turn_id'] and active[1] == result.get('reviewed_by'):
+            active[2]['admin_reviews']=[r for r in active[2].get('admin_reviews',()) if r.get('request_id') != args['request_id']]
         if request_needs_monitor(result):
             _start_shared_monitor(config,host,args['request_id'])
         return json.dumps(result,ensure_ascii=False)

@@ -180,6 +180,22 @@ const promptLabel = `${member.profile} 的已有 Agent 提示词`
 const openLabel = '编辑已有 Agent'
 const saveLabel = '保存 Agent 资料'
 const retryRefreshLabel = '重试会话刷新'
+const sharedPermissionLabel = '公共记忆写入权限'
+const saveSharedPermissionsLabel = '保存权限并同步 Agent 说明'
+const syncSharedGuidanceLabel = '同步 Agent 协作说明'
+
+function sharedBinding(policy = { writer_member_id: member.member_id, policy_version: 1 }, overrides = {}) {
+  return {
+    confirmed: true, can_manage: true, scope_digest: 'scope-before',
+    scope: {
+      team_id: teamId, task_id: taskId,
+      roles: { [member.member_id]: { agent_id: firstAgent } },
+      shared_memory_bindings: [],
+      shared_memory_policy: policy,
+    },
+    ...overrides,
+  }
+}
 
 test('asset cards show the native Hub millisecond timestamp in local time', async t => {
   const timestamp = 1796427135602
@@ -368,6 +384,130 @@ test('confirmed project can explicitly create and bind a native public memory so
   assert.doesNotMatch(panel.visibleText(), /等待管理员首次提交内容/)
 })
 
+test('legacy shared permissions stay administrator-only until the owner saves a different mode', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), { memoryBinding: sharedBinding() })
+
+  assert.equal(panel.byLabel(sharedPermissionLabel).props.value, 'admin_only')
+  assert.deepEqual(panel.byLabel(sharedPermissionLabel).findAllByType('option').map(option => option.props.value), ['admin_only', 'all_members'])
+  assert.match(panel.visibleText(), /当前生效写入权限：仅管理员/)
+  await panel.change(sharedPermissionLabel, 'all_members')
+  assert.match(panel.visibleText(), /当前生效写入权限：仅管理员/)
+  assert.doesNotMatch(panel.visibleText(), /当前生效写入权限：全体成员/)
+  assert.deepEqual(panel.memoryCalls, [])
+})
+
+test('saving shared permissions sends one guarded policy and explicit guidance request and preserves the saved result over stale refresh', async t => {
+  const initialBinding = sharedBinding()
+  const savedScope = {
+    ...initialBinding.scope,
+    shared_memory_policy: { writer_member_id: member.member_id, policy_version: 2, mode: 'all_members' },
+  }
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: initialBinding,
+    onMemoryAction: async () => ({ response: {
+      scope: savedScope, scope_digest: 'scope-saved',
+      guidance_sync: { status: 'complete', agents: { [firstAgent]: { status: 'saved', refresh: { status: 'refreshed', total: 1, refreshed: 1 } } } },
+    } }),
+    onMemoryBindingQuery: async () => initialBinding,
+  })
+
+  await panel.change(sharedPermissionLabel, 'all_members')
+  await panel.click(saveSharedPermissionsLabel)
+  assert.equal(panel.memoryCalls.length, 1)
+  const [request] = panel.memoryCalls
+  assert.ok(request.request_id)
+  assert.deepEqual(request, {
+    room_id: roomId, session_id: sessionId,
+    action: 'configure-shared-memory-admin', request_id: request.request_id,
+    member_id: member.member_id, mode: 'all_members',
+    expected_scope_digest: 'scope-before', sync_agent_guidance: true,
+  })
+  assert.equal(panel.byLabel(sharedPermissionLabel).props.value, 'all_members')
+  assert.match(panel.visibleText(), /当前生效写入权限：全体成员/)
+  assert.match(panel.status(), /配置已保存.*Agent 协作说明同步已完成/)
+  assert.match(panel.status(), /已保存 1.*已一致 0.*失败 0/)
+  await panel.click(syncSharedGuidanceLabel)
+  assert.equal(panel.memoryCalls[1].expected_scope_digest, 'scope-saved')
+})
+
+test('partial native guidance sync keeps the successful policy save and reports profile and refresh failures separately', async t => {
+  const initialBinding = sharedBinding()
+  const savedBinding = sharedBinding({ writer_member_id: member.member_id, policy_version: 2, mode: 'all_members' }, { scope_digest: 'scope-saved' })
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: initialBinding,
+    onMemoryAction: async () => ({ binding: savedBinding, response: {
+      scope: savedBinding.scope, scope_digest: savedBinding.scope_digest,
+      guidance_sync: { status: 'partial', agents: {
+        [firstAgent]: { status: 'saved', refresh: { status: 'pending', total: 2, refreshed: 1, failed: 1 } },
+        [secondAgent]: { status: 'failed', error_code: 'native_owner_required' },
+      } },
+    } }),
+  })
+
+  await panel.change(sharedPermissionLabel, 'all_members')
+  await panel.click(saveSharedPermissionsLabel)
+  assert.match(panel.visibleText(), /当前生效写入权限：全体成员/)
+  assert.match(panel.status(), /配置已保存.*Agent 协作说明或会话刷新未完成/)
+  assert.match(panel.status(), /已保存 1.*失败 1.*会话刷新待完成 1/)
+  assert.doesNotMatch(panel.status(), /同步已完成/)
+  assert.equal(panel.button(syncSharedGuidanceLabel).props.disabled, false)
+})
+
+test('explicit guidance retry uses the current scope guard without changing policy or claiming an administrator acknowledgement', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding({ writer_member_id: member.member_id, policy_version: 3, mode: 'all_members' }),
+    onMemoryAction: async () => ({ response: { guidance_sync: { status: 'complete', agents: {
+      [firstAgent]: { status: 'unchanged', refresh: { status: 'no_sessions', total: 0, refreshed: 0 } },
+    } } } }),
+  })
+
+  assert.deepEqual(panel.memoryCalls, [])
+  await panel.change(sharedPermissionLabel, 'admin_only')
+  await panel.click(syncSharedGuidanceLabel)
+  const [request] = panel.memoryCalls
+  assert.ok(request.request_id)
+  assert.deepEqual(request, {
+    room_id: roomId, session_id: sessionId,
+    action: 'sync-shared-memory-guidance', request_id: request.request_id,
+    expected_scope_digest: 'scope-before',
+  })
+  assert.match(panel.visibleText(), /当前生效写入权限：全体成员/)
+  assert.match(panel.status(), /Agent 协作说明同步已完成.*已保存 0.*已一致 1.*失败 0/)
+  assert.doesNotMatch(panel.status(), /配置已保存|管理员已查询确认/)
+  assert.doesNotMatch(panel.visibleText(), /只有选定的管理员 Agent|由管理员调用保存工具|公共记忆由管理员 Agent 提交/)
+})
+
+test('shared request cards show stored actor identity and administrator review independently of extraction status', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding({ writer_member_id: member.member_id, policy_version: 3, mode: 'all_members' }, {
+      shared_requests: [
+        { request_id: 'request-pending', status: 'verified', actor: { member_id: member.member_id, profile: 'Original Profile', handle: 'original-handle' }, admin_review: 'pending' },
+        { request_id: 'request-reviewed', status: 'extracting', actor: { member_id: 'another-member', profile: 'Reviewer', handle: 'reviewer' }, admin_review: 'reviewed' },
+        { request_id: 'request-legacy', status: 'accepted' },
+      ],
+    }),
+  })
+
+  assert.match(panel.visibleText(), /提交成员：@original-handle · Original Profile · member-fixture/)
+  assert.match(panel.visibleText(), /提交成员：@reviewer · Reviewer · another-member/)
+  assert.equal(panel.visibleText().split('待管理员查询确认').length - 1, 1)
+  assert.equal(panel.visibleText().split('管理员已查询确认').length - 1, 1)
+  assert.match(panel.visibleText(), /管理员下次普通群聊.*group_shared_memory_status/)
+  assert.match(panel.visibleText(), /不会额外唤起管理员.*面板提示不代表管理员已知情/)
+  assert.deepEqual(panel.memoryCalls, [])
+})
+
+test('shared permission and native guidance controls stay closed for a viewer', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(undefined, { can_manage: false }),
+  })
+
+  assert.equal(panel.byLabel(sharedPermissionLabel).props.disabled, true)
+  assert.equal(panel.button(saveSharedPermissionsLabel).props.disabled, true)
+  assert.equal(panel.button(syncSharedGuidanceLabel).props.disabled, true)
+  assert.deepEqual(panel.memoryCalls, [])
+})
+
 test('opening reads the selected Agent fresh each time', async t => {
   let reads = 0
   const panel = await openPanel(t, () => wrap(profile({ ...initialAgent, name: `Tencent name ${++reads}` })))
@@ -380,6 +520,28 @@ test('opening reads the selected Agent fresh each time', async t => {
   await panel.click(openLabel)
   assert.equal(panel.byLabel(nameLabel).props.value, 'Tencent name 2')
   assert.deepEqual(panel.agentCalls, [{ ...target, action: 'get' }, { ...target, action: 'get' }])
+})
+
+test('manually inserted shared guidance is generic and repeated clicks preserve one copy', async t => {
+  const panel = await openPanel(t, () => wrap(profile()))
+  await panel.click(openLabel)
+  await panel.click('插入公共记忆维护说明')
+  const inserted = panel.byLabel(promptLabel).props.value
+  assert.ok(inserted.startsWith(`${initialAgent.prompt}\n\n`))
+  assert.match(inserted, /本轮插件.*当前身份.*写入权限/)
+  assert.match(inserted, /tool_search.*group_shared_memory_status/)
+  assert.doesNotMatch(inserted, new RegExp(`${roomId}|${taskId}|${member.member_id}`))
+  await panel.click('插入公共记忆维护说明')
+  assert.equal(panel.byLabel(promptLabel).props.value, inserted)
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get'])
+})
+
+test('existing managed shared guidance does not receive another manually inserted block', async t => {
+  const managedPrompt = `${initialAgent.prompt}\n<!-- hermes-shared-memory-guidance:v1 -->\nExisting native guidance\n<!-- /hermes-shared-memory-guidance -->`
+  const panel = await openPanel(t, () => wrap(profile({ ...initialAgent, prompt: managedPrompt })))
+  await panel.click(openLabel)
+  await panel.click('插入公共记忆维护说明')
+  assert.equal(panel.byLabel(promptLabel).props.value, managedPrompt)
 })
 
 test('saving clears optional fields and preserves the selected role while refresh can be retried', async t => {

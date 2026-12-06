@@ -430,6 +430,21 @@ function agentRefreshCopy(refresh) {
   return `资料已保存；腾讯已确认刷新 ${refresh.refreshed} 个已绑定会话缓存。`
 }
 
+const SHARED_MEMORY_GUIDANCE = '遵循本轮插件提供的当前身份和公共记忆写入权限。用户明确要求保存公共约定、项目事实或工作目录时，调用 group_shared_memory_save；工具未展开时先使用 tool_search。通过 group_shared_memory_status 查询状态，区分已接收、提取中和共享读取已验证。此说明本身不授予权限。'
+
+function sharedGuidanceSyncCopy(sync) {
+  if (!sync || typeof sync.agents !== 'object' || !sync.agents) return 'Agent 协作说明同步状态未确认；请重试同步。'
+  const agents = Object.entries(sync.agents)
+  const saved = agents.filter(([, row]) => row.status === 'saved').length
+  const unchanged = agents.filter(([, row]) => row.status === 'unchanged').length
+  const failed = agents.filter(([, row]) => row.status === 'failed')
+  const pending = agents.filter(([, row]) => row.status !== 'failed' && !['refreshed', 'no_sessions'].includes(row.refresh?.status)).length
+  const complete = sync.status === 'complete' && failed.length === 0 && pending === 0
+  const summary = `${complete ? 'Agent 协作说明同步已完成' : 'Agent 协作说明或会话刷新未完成'}（已保存 ${saved}，已一致 ${unchanged}，失败 ${failed.length}，会话刷新待完成 ${pending}）。`
+  const failures = failed.map(([id, row]) => `${id}${row.error_code ? ' · ' + row.error_code : ''}`).join('；')
+  return summary + (failures ? `失败 Agent：${failures}。` : '') + (complete ? '' : '可点击“同步 Agent 协作说明”重试。')
+}
+
 function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSaved }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -518,7 +533,7 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
   const disabled = busy || !view?.editable || saveError
   return h('div', { style: { marginTop: 8, padding: 12, borderRadius: 8, backgroundColor: '#fff', border: '1px solid #d1d5db' } },
     h('div', { style: { fontWeight: 600, marginBottom: 6 } }, `编辑 ${member.profile} 的腾讯 Agent`),
-    view && h('div', { style: { fontSize: 12, color: '#6b7280', marginBottom: 8 } }, `Agent ID：${view.agent.agent_id}。资料会影响使用此 Agent 的其他群和 Task。管理员写入资格仍以当前群配置为准。`),
+    view && h('div', { style: { fontSize: 12, color: '#6b7280', marginBottom: 8 } }, `Agent ID：${view.agent.agent_id}。资料会影响使用此 Agent 的其他群和 Task。公共记忆写入资格仍以当前群配置为准。`),
     ['name', 'description', 'prompt'].map(key => {
       const label = { name: '名称', description: '说明', prompt: '提示词' }[key]
       return h('label', { key, style: { display: 'block', marginBottom: 8, fontSize: 13 } }, label,
@@ -529,7 +544,9 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
           style: { ...SELECT_STYLE, marginTop: 4, minHeight: key === 'prompt' ? 140 : (key === 'description' ? 70 : 44) },
         }))
     }),
-    h(Button, { disabled: disabled, onClick: () => setFields(previous => ({ ...previous, prompt: `${previous.prompt}${previous.prompt ? '\n\n' : ''}当插件配置你为当前群的公共记忆管理员时，用户明确要求保存公共约定、项目事实或工作目录后，调用 group_shared_memory_save，并根据工具状态区分已提交、提取中和验证完成。管理员资格以插件当前配置和工具校验为准。` })) }, '插入公共记忆维护说明'),
+    h(Button, { disabled: disabled, onClick: () => setFields(previous => previous.prompt.includes(SHARED_MEMORY_GUIDANCE) || previous.prompt.includes('hermes-shared-memory-guidance:')
+      ? previous
+      : { ...previous, prompt: `${previous.prompt}${previous.prompt ? '\n\n' : ''}${SHARED_MEMORY_GUIDANCE}` }) }, '插入公共记忆维护说明'),
     h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 } },
       h(Button, { disabled: busy || !view?.editable || !fields.name.trim(), onClick: save }, busy ? '处理中…' : (saveError ? '重试保存' : '保存 Agent 资料')),
       h(Button, { disabled: busy, onClick: load }, '重新读取资料'),
@@ -560,6 +577,7 @@ function RoleClaimPanel() {
   const [memoryMode, setMemoryMode] = useState('private')
   const [memoryBinding, setMemoryBinding] = useState(null)
   const [writerMemberId, setWriterMemberId] = useState('')
+  const [sharedWriteMode, setSharedWriteMode] = useState('admin_only')
   const memoryForm = { purpose: 'project_context', priority: 100, enabled: true }
   const [memoryOperationBusy, setMemoryOperationBusy] = useState(false)
   const [memoryOperationMessage, setMemoryOperationMessage] = useState('')
@@ -613,6 +631,7 @@ function RoleClaimPanel() {
     setMemoryMode('private')
     setMemoryBinding(null)
     setWriterMemberId('')
+    setSharedWriteMode('admin_only')
     setMemoryOperationBusy(false)
     setMemoryOperationMessage('')
     setMemoryOperationAssetId('')
@@ -813,6 +832,7 @@ function RoleClaimPanel() {
       if (!memoryBindingEpoch.current.isCurrent(requestId) || roomId !== id) return
       setMemoryBinding(value)
       setWriterMemberId(value?.scope?.shared_memory_policy?.writer_member_id ?? '')
+      setSharedWriteMode(value?.scope?.shared_memory_policy?.mode ?? 'admin_only')
       const confirmedTeamId = value?.scope?.team_id
       if (confirmedTeamId && confirmedTeamId !== teamId) setTeamId(confirmedTeamId)
     } catch {
@@ -841,9 +861,15 @@ function RoleClaimPanel() {
         setMemoryBinding(previous => previous
           ? { ...previous, scope: actionResult.scope, scope_digest: actionResult.scope_digest || previous.scope_digest }
           : previous)
+        setWriterMemberId(actionResult.scope.shared_memory_policy?.writer_member_id ?? '')
+        setSharedWriteMode(actionResult.scope.shared_memory_policy?.mode ?? 'admin_only')
       }
-      setMemoryOperationMessage({
-        'initialize-shared-memory': '腾讯公共来源已创建并绑定给本项目成员；目前为空，等待管理员首次保存。',
+      setMemoryOperationMessage(action === 'configure-shared-memory-admin'
+        ? `配置已保存；${sharedGuidanceSyncCopy(actionResult?.guidance_sync)}`
+        : action === 'sync-shared-memory-guidance'
+          ? sharedGuidanceSyncCopy(actionResult?.guidance_sync)
+          : {
+        'initialize-shared-memory': '腾讯公共来源已创建并绑定给本项目成员；目前为空，等待有写入权限的成员首次保存。',
         'memory-bind': '记忆已绑定到本项目；已分配给当前项目成员。',
         'memory-unbind': '记忆已解除本项目绑定；腾讯资产本身未删除。',
         'memory-clear': '记忆内容已提交清空；请刷新资产状态确认结果。',
@@ -956,6 +982,7 @@ function RoleClaimPanel() {
   const projectBindings = memoryBinding?.scope?.shared_memory_bindings ?? []
   const visibleMemoryAssets = memoryAssets || []
   const sharedPolicy = memoryBinding?.scope?.shared_memory_policy ?? {}
+  const effectiveSharedWriteMode = sharedPolicy.mode ?? 'admin_only'
   const sharedSource = memoryBinding?.scope?.shared_memory_source
   const currentWriter = members.find(member => member.member_id === sharedPolicy.writer_member_id)
   const sharedRequests = Array.isArray(memoryBinding?.shared_requests)
@@ -1041,8 +1068,8 @@ function RoleClaimPanel() {
         ),
         h('p', { style: { margin: '8px 0', fontSize: 13, color: '#4b5563' } },
           currentWriter
-            ? `当前公共记忆管理员：@${currentWriter.handle || currentWriter.profile}。在群里说明“记为公共记忆”，由管理员调用保存工具。`
-            : '公共记忆由管理员 Agent 提交。首次保存会自动建立独立来源；也可在下方先创建并绑定空来源。'),
+            ? `当前公共记忆管理员：@${currentWriter.handle || currentWriter.profile}。${effectiveSharedWriteMode === 'all_members' ? '全体成员可按当前群权限调用保存工具。' : '由管理员调用保存工具。'}`
+            : '确认项目后配置管理员和公共记忆写入权限。有权限的成员首次保存会自动建立独立来源；也可在下方先创建并绑定空来源。'),
         h(SelectField, {
           label: '项目 Task',
           value: taskId,
@@ -1194,9 +1221,9 @@ function RoleClaimPanel() {
       )
     ),
     memoryBinding?.confirmed && h('div', { style: SECTION_STYLE },
-      h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '4. 公共记忆管理员'),
+      h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '4. 公共记忆权限'),
       h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, `已确认项目：${memoryBinding.scope?.team_id || '未知 Team'} · ${memoryBinding.scope?.task_id || '未知 Task'}`),
-      h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '团队可读：当前群成员共同读取独立公共来源；Team 内其他已获授权者也可能读取。只有选定的管理员 Agent 可以通过本插件保存公共内容。'),
+      h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '团队可读：当前群成员共同读取独立公共来源；Team 内其他已获授权者也可能读取。房主可选择仅管理员或全体成员写入。'),
       h(Button, {
         disabled: memoryOperationBusy || !memoryBinding.can_manage || Boolean(sharedSource?.asset_id),
         onClick: () => memoryAction('initialize-shared-memory', {
@@ -1206,30 +1233,50 @@ function RoleClaimPanel() {
       h('div', { style: { marginBottom: 18 } },
         h('div', { style: { marginBottom: 8, fontSize: 13 } },
           `当前管理员：${currentWriter ? '@' + (currentWriter.handle || currentWriter.profile) : sharedPolicy.writer_member_id ? '原管理员已不在当前群，请重新选择' : '未配置'}`),
+        h('div', { style: { marginBottom: 8, fontSize: 13, fontWeight: 600 } }, `当前生效写入权限：${effectiveSharedWriteMode === 'all_members' ? '全体成员' : '仅管理员'}`),
         h(SelectField, {
           label: '共享记忆管理员 Agent', value: writerMemberId,
           disabled: memoryOperationBusy || !memoryBinding.can_manage,
           onChange: event => setWriterMemberId(event.target.value),
-          hint: '房主只需选择管理员；日后由管理员 Agent 在群内调用保存工具。更换管理员保留公共历史。',
+          hint: '管理员负责查询成员提交状态。更换管理员保留公共历史，并由新管理员接手待查询记录。',
         },
           h('option', { value: '' }, '请选择当前群中的 Agent'),
           members.map(member => h('option', { key: member.member_id, value: member.member_id }, `@${member.handle || member.profile} · ${member.profile}`)),
+        ),
+        h(SelectField, {
+          label: '公共记忆写入权限', value: sharedWriteMode,
+          disabled: memoryOperationBusy || !memoryBinding.can_manage,
+          onChange: event => setSharedWriteMode(event.target.value),
+          hint: '全体成员模式仍须配置当前群中的有效管理员。选择后保存才会生效；Agent 说明本身不授予权限。',
+        },
+          h('option', { value: 'admin_only' }, '仅管理员'),
+          h('option', { value: 'all_members' }, '全体成员'),
         ),
         h(Button, {
           disabled: memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest || !members.some(member => member.member_id === writerMemberId),
           onClick: () => memoryAction('configure-shared-memory-admin', {
             member_id: writerMemberId,
+            mode: sharedWriteMode,
             expected_scope_digest: memoryBinding.scope_digest,
+            sync_agent_guidance: true,
           }),
-        }, memoryOperationBusy ? '保存中…' : '保存管理员'),
-        !memoryBinding.can_manage && h('div', { style: { marginTop: 8, fontSize: 13, color: '#6b7280' } }, '管理员设置由当前群房主修改。'),
+        }, memoryOperationBusy ? '保存中…' : '保存权限并同步 Agent 说明'),
+        h(Button, {
+          disabled: memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest,
+          onClick: () => memoryAction('sync-shared-memory-guidance', { expected_scope_digest: memoryBinding.scope_digest }),
+        }, '同步 Agent 协作说明'),
+        h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, '同步只在房主点击保存或同步时执行，将通用协作说明写入已绑定 Agent 的原生提示词并尝试刷新会话。具体身份和权限以每轮插件配置为准。'),
+        !memoryBinding.can_manage && h('div', { style: { marginTop: 8, fontSize: 13, color: '#6b7280' } }, '公共记忆权限由当前群房主修改。'),
         h('p', { style: { fontSize: 13, color: '#4b5563' } },
-          currentWriter
+          effectiveSharedWriteMode === 'all_members' && currentWriter
+            ? '在群里明确要求保存公共约定，当前已绑定成员可调用 group_shared_memory_save；成员提交后由管理员查询状态。'
+            : currentWriter
             ? `在群里说“@${currentWriter.handle || currentWriter.profile}，把以下规则记为公共记忆：……”；管理员会调用 group_shared_memory_save。`
-            : '保存管理员后，即可在群里 @管理员 请求保存公共约定。'),
+            : '保存管理员和写入权限后，即可在群里请求有权限的成员保存公共约定。'),
+        h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, '成员提交无需管理员预先审批。管理员下次普通群聊会收到待查询提示，调用 group_shared_memory_status 后才标记查询确认；不会额外唤起管理员，面板提示不代表管理员已知情。查询确认仅表示查过提交成员和状态，不表示已阅读或认可正文。'),
         h('div', { style: { fontSize: 13, color: '#4b5563' } }, sharedSource?.asset_id
           ? `公共来源已建立 · ${sharedSource.asset_id}`
-          : '公共来源：尚未创建。创建后会绑定到本项目成员；管理员首次保存时也会自动创建。'),
+          : '公共来源：尚未创建。创建后会绑定到本项目成员；有写入权限的成员首次保存时也会自动创建。'),
         h('div', { style: { marginTop: 6, fontSize: 12, color: '#6b7280' } }, '配置保存、内容接收、长期提取和成员读取验证分别记录。来源已建立不代表内容已经可读。'),
       ),
       h(Button, { disabled: memoryOperationBusy, onClick: () => loadMemoryBinding(roomId) }, '刷新公共记忆状态'),
@@ -1239,6 +1286,8 @@ function RoleClaimPanel() {
         return h('div', { key: request?.request_id || index, style: { margin: '8px 0', padding: '10px 12px', borderRadius: 8, backgroundColor: request?.status === 'failed' ? '#fef2f2' : '#eff6ff' } },
           h('div', { style: { fontWeight: 600 } }, sharedStateLabel(request?.status)),
           request?.request_id && h('div', { style: { fontSize: 12, color: '#6b7280' } }, `提交：${request.request_id}`),
+          request?.actor && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `提交成员：${[request.actor.handle ? '@' + request.actor.handle : '', request.actor.profile, request.actor.member_id].filter(Boolean).join(' · ') || '身份未记录'}`),
+          ['pending', 'reviewed'].includes(request?.admin_review) && h('div', { style: { fontSize: 12, color: '#4b5563' } }, request.admin_review === 'reviewed' ? '管理员已查询确认' : '待管理员查询确认'),
           request?.notice_status && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `群汇报：${noticeStateLabel(request.notice_status)}${request.notice_error_code ? ' · ' + request.notice_error_code : ''}`),
           (request?.error || request?.error_code) && h('div', { style: { fontSize: 12, color: '#b91c1c' } }, String(request.error || request.error_code)),
           rows.map((row, i) => h('div', { key: row.member_id || row.agent_id || i, style: { fontSize: 12, color: '#4b5563' } }, `${members.find(member => member.member_id === row.member_id)?.handle || row.member_id || row.agent_id || '成员'}：${sharedStateLabel(row.status || (row.verified ? 'verified' : ''))}${row.error || row.error_code ? ' · ' + (row.error || row.error_code) : ''}`)),

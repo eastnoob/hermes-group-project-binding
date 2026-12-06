@@ -1,6 +1,9 @@
 """Exercise deployed hook definitions without importing the Hermes runtime."""
 import ast
+import asyncio
 import contextvars
+from contextlib import nullcontext
+import json
 from copy import deepcopy
 from pathlib import Path
 import threading
@@ -85,6 +88,21 @@ class SharedGlueTests(unittest.TestCase):
         host={'turn_id':'new'}
         hook('_start_shared_monitor',namespace)({},host,'request')
         self.assertEqual(workers['request'][0],host)
+
+    def test_explicit_status_ack_removes_receipt_from_current_turn_hint(self):
+        binding={'admin_reviews':[{'request_id':'r','actor':{'handle':'reader'}},
+                                  {'request_id':'another','actor':{'handle':'reader'}}]}
+        async def runtime(config,host):
+            return {}
+        namespace={'json':json,'asyncio':asyncio,'SCOPES':{'s':('t','admin',binding)},
+            'current_host_context':lambda s:{'session_id':'s','turn_id':'t'},'settings':lambda:{},
+            'shared_policy_lock':lambda c:nullcontext(),'_shared_runtime':runtime,
+            '_shared_status_for_runtime':lambda c,r,rid,**kw:{'request_id':rid,'status':'verified',
+                'admin_review':'reviewed','reviewed_by':'admin'},
+            'request_needs_monitor':lambda r:False}
+        response=json.loads(hook('group_shared_memory_status',namespace)({'request_id':'r'},session_id='s'))
+        self.assertEqual(response['admin_review'],'reviewed')
+        self.assertEqual([r['request_id'] for r in binding['admin_reviews']],['another'])
 
     def test_status_command_retains_administrator_and_native_source(self):
         scope={'room_id':'room','space_id':'space','team_id':'team','task_id':'task',

@@ -160,13 +160,22 @@ def main():
                         user_task=None,enabled_tools=['group_shared_memory_save'],skip_tool_execution_middleware=True))
                     assert accepted['status'] == 'accepted' and accepted['visibility'] == 'team', accepted
                     scope['shared_memory_policy']['writer_member_id']='another-member'
+                    other={'member_id':'another-member','profile':'other','handle':'other'}
+                    state['room']['members'].append(other)
+                    scope['roles']['another-member']=dict(other,agent_id='other-agent',task_link_id='other-link')
                     denied=json.loads(_execute_tool('group_shared_memory_save',{'content':'synthetic denied rule'}, {}, ids,
                         user_task=None,enabled_tools=['group_shared_memory_save'],skip_tool_execution_middleware=True))
                     assert 'only the configured' in denied.get('error',''), denied
+                    assert len(writes) == 1, writes
+                    scope['shared_memory_policy'].update(mode='all_members',policy_version=2)
+                    member_save=json.loads(_execute_tool('group_shared_memory_save',{'content':'synthetic member rule'}, {}, ids,
+                        user_task=None,enabled_tools=['group_shared_memory_save'],skip_tool_execution_middleware=True))
+                    assert member_save['status'] == 'accepted', member_save
             finally:
                 guard['active']=False
-            assert writes == [{'writer':'fixture-admin','content':'synthetic public rule'}], writes
-            assert len(monitors) == 1 and not socket_attempts
+            assert writes == [{'writer':'fixture-admin','content':'synthetic public rule'},
+                              {'writer':'fixture-admin','content':'synthetic member rule'}], writes
+            assert len(monitors) == 2 and not socket_attempts
             print(json.dumps({
                 'host_plugin_registration': 'passed',
                 'agent_profile_rpc_registered': True,
@@ -176,6 +185,7 @@ def main():
                 'real_dispatch_missing_group_snapshot': 'denied',
                 'real_dispatch_admin_with_in_memory_backend':'accepted',
                 'real_dispatch_nonadmin_backend_calls':0,
+                'real_dispatch_all_members_with_in_memory_backend':'accepted',
                 'socket_connection_attempts': len(socket_attempts),
                 'external_messages_sent': 0, 'live_gateway_modified': False,
             }))

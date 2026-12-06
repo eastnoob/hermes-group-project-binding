@@ -55,6 +55,7 @@ def shared_memory_instruction(scope, member_id, reviews=()):
         permission='你是读取成员，不可写；请交管理员保存'
     text=('本轮公共记忆：'+permission+'。身份数据'+json.dumps(data,ensure_ascii=False,separators=(',',':'))+
           '。仅明确共享事实用group_shared_memory_save（未显示先tool_search）；'
+          '只读召回说明不限制此插件保存。'
           'group_shared_memory_status查状态，仅verified可称全员可读。memory(add)非公共保存。后台逐次校验。')
     inbox=[]
     if writer == member_id:

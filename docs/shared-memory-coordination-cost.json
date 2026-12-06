@@ -6,56 +6,56 @@
   "tokenizer_package": "0.14.0",
   "cases": {
     "administrator": {
-      "hint_utf8_bytes": 356,
+      "hint_utf8_bytes": 401,
       "samples": 10000,
       "p50_ms": 0.0025,
-      "p95_ms": 0.0034,
+      "p95_ms": 0.0026,
       "tokens": {
         "cl100k_base": {
-          "hint": 109,
+          "hint": 124,
           "native_block": 80,
-          "combined": 189
+          "combined": 204
         },
         "o200k_base": {
-          "hint": 90,
+          "hint": 101,
           "native_block": 82,
-          "combined": 172
+          "combined": 183
         }
       }
     },
     "member": {
-      "hint_utf8_bytes": 376,
+      "hint_utf8_bytes": 421,
       "samples": 10000,
       "p50_ms": 0.0026,
-      "p95_ms": 0.0038,
+      "p95_ms": 0.0044,
       "tokens": {
         "cl100k_base": {
-          "hint": 110,
+          "hint": 125,
           "native_block": 80,
-          "combined": 190
+          "combined": 205
         },
         "o200k_base": {
-          "hint": 91,
+          "hint": 102,
           "native_block": 82,
-          "combined": 173
+          "combined": 184
         }
       }
     },
     "administrator_three_reviews": {
-      "hint_utf8_bytes": 717,
+      "hint_utf8_bytes": 762,
       "samples": 10000,
-      "p50_ms": 0.0139,
-      "p95_ms": 0.0253,
+      "p50_ms": 0.0138,
+      "p95_ms": 0.0146,
       "tokens": {
         "cl100k_base": {
-          "hint": 285,
+          "hint": 300,
           "native_block": 80,
-          "combined": 365
+          "combined": 380
         },
         "o200k_base": {
-          "hint": 251,
+          "hint": 262,
           "native_block": 82,
-          "combined": 333
+          "combined": 344
         }
       }
     }
