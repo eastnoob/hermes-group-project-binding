@@ -45,7 +45,20 @@
 900 秒结束为未知，列表轮询 45 次；真实读取错误首次就失败。测试没有实际等待十五分钟。
 界面回归覆盖未知、真实失败、已确认 L1 写入、历史读取和公共回执独立显示。
 
-最终完整测试、不可变部署提交、备份与只读审计将在发布后补充。
+代码提交 `0bf1faced3ef971e67d5eefabb65ba8d101e79cf` 已推送 GitHub 并通过官方
+Hermes CLI 部署 VPS。9 个安装目录的 21 项清单哈希全部匹配；7 个有配置实例均
+出现当前 BUILD 加载记录，2 个无配置测试目录只安装。桌面 reconcile 和 JS 哈希核对
+通过，HTTP 200、`overall: ok`，最后检查 active agents/work 均为零。
+
+外部配置、群绑定、现有管理员 `literature-review-lead` 和有效 `admin_only` 模式
+保持。发布前后另逐字节核对历史文件，原有 36 条观察记录完整保留。没有触发原生
+Agent 资料同步、模型回合、真实群消息或公共记忆写入。完整证据见
+`memory-observation-window-deployment.json`。
+
+备份目录：
+`/srv/agent/backups/memory-observation-window-0.1.20-20261206-0bf1faced3ef`。
+包含 9 个插件目录、桌面插件、保护状态快照及安装日志；回滚需在空闲时恢复对应
+安装包和桌面包并通过官方入口重载，保留外部配置和绑定，再核对哈希及服务健康。
 
 本地最终验证：157 项 Python、36 项 React 界面测试通过；JavaScript 语法、Git diff
 和 21 个发布文件的清单哈希通过。真实 Hermes 宿主隔离派发探针通过，零外部消息、
