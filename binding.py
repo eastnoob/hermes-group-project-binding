@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import tempfile
+import zlib
 from copy import deepcopy
 from typing import Any
 
@@ -92,11 +94,50 @@ def select_source_event(events: list[dict], turn_id: str, user_message: str, mem
     return source
 
 
+MAX_CONTEXT_NOTES_BYTES = 4096
+MAX_CONTEXT_BINDING_BYTES = 256 * 1024
+BINDING_ENCODING = 'zlib-base64-v1'
+
+
+def read_context_binding_notes(notes: str, prefix: str = 'Hermes project binding ') -> dict | None:
+    """Read legacy JSON or a bounded, lossless encoded host commit record."""
+    for line in reversed(str(notes or '').splitlines()):
+        if not line.startswith(prefix):
+            continue
+        value = json.loads(line[len(prefix):])
+        if isinstance(value, dict) and 'binding_encoding' in value:
+            if value['binding_encoding'] != BINDING_ENCODING:
+                raise ValueError('unsupported project binding encoding')
+            try:
+                compressed = base64.b64decode(value['data'], validate=True)
+                decoder = zlib.decompressobj()
+                raw = decoder.decompress(compressed, MAX_CONTEXT_BINDING_BYTES + 1)
+                if len(raw) > MAX_CONTEXT_BINDING_BYTES or not decoder.eof or decoder.unused_data:
+                    raise ValueError('invalid or oversized project binding record')
+                value = json.loads(raw.decode('utf-8'))
+            except (KeyError, TypeError, ValueError, zlib.error) as error:
+                raise ValueError('invalid encoded project binding record') from error
+        if not isinstance(value, dict):
+            raise ValueError('project binding record must be an object')
+        return value
+    return None
+
+
 def replace_context_binding_notes(notes: str, prefix: str, entry: dict) -> str:
-    """Replace prior plugin binding lines while preserving unrelated room notes."""
-    kept = [line for line in str(notes or "").splitlines() if not line.startswith(prefix)]
-    kept.append(prefix + json.dumps(entry, sort_keys=True, ensure_ascii=False))
-    return "\n".join(kept)
+    """Preserve room notes and fit the complete commit record in the host's 4 KiB limit."""
+    kept = [line for line in str(notes or '').splitlines() if not line.startswith(prefix)]
+    raw = json.dumps(entry, sort_keys=True, ensure_ascii=False).encode('utf-8')
+    if len(raw) > MAX_CONTEXT_BINDING_BYTES:
+        raise ValueError('project binding record is too large')
+    result = '\n'.join([*kept, prefix + raw.decode('utf-8')])
+    if len(result.encode('utf-8')) > MAX_CONTEXT_NOTES_BYTES:
+        compact = json.dumps(entry, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+        encoded = {'binding_encoding': BINDING_ENCODING,
+                   'data': base64.b64encode(zlib.compress(compact)).decode('ascii')}
+        result = '\n'.join([*kept, prefix + json.dumps(encoded, separators=(',', ':'))])
+    if len(result.encode('utf-8')) > MAX_CONTEXT_NOTES_BYTES:
+        raise ValueError('project binding and room notes exceed the host limit of 4096 bytes')
+    return result
 
 
 def binding_is_current(existing: dict | None, current_scope: dict, displayed: dict | None) -> bool:

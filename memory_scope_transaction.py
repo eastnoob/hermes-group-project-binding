@@ -4,23 +4,19 @@ Callers hold the shared policy lock. The journal contains configuration only,
 not memory content or credentials. Unknown outcomes are reconciled on a fresh
 room read before either binding is trusted again.
 """
-import json
 from pathlib import Path
 
 try:
-    from .binding import read_room_binding, write_room_binding, replace_context_binding_notes
+    from .binding import read_room_binding, write_room_binding, replace_context_binding_notes, read_context_binding_notes
 except ImportError:
-    from binding import read_room_binding, write_room_binding, replace_context_binding_notes
+    from binding import read_room_binding, write_room_binding, replace_context_binding_notes, read_context_binding_notes
 
 
 PREFIX='Hermes project binding '
 
 
 def _displayed(state):
-    for line in reversed(str(state.get('context',{}).get('notes') or '').splitlines()):
-        if line.startswith(PREFIX):
-            return json.loads(line[len(PREFIX):])
-    return None
+    return read_context_binding_notes(state.get('context', {}).get('notes'), PREFIX)
 
 
 async def recover_scope_update(owner, directory, state, sync_assets):
@@ -53,15 +49,23 @@ async def save_scope_update(owner, directory, state, previous, entry, sync_asset
     if (journal_dir / (room + '.json')).exists():
         raise RuntimeError('memory scope reconciliation pending; recover the existing update before saving')
     write_room_binding(journal_dir,room,{'previous':previous,'entry':entry})
+    try:
+        notes = replace_context_binding_notes(state['context'].get('notes'), PREFIX, entry)
+    except ValueError:
+        # Allocations may already have changed. Roll them back with the same
+        # durable recovery path used for an explicitly refused host commit.
+        await recover_scope_update(owner, directory, state, sync_assets)
+        raise
     write_room_binding(directory,room,entry)
+    commit_error = None
     try:
         await owner.rpc('groups.context',room_id=room,event_id=revision,
             purpose=state['context'].get('purpose',''),
-            notes=replace_context_binding_notes(state['context'].get('notes'),PREFIX,entry),_timeout=6)
-    except Exception:
+            notes=notes,_timeout=6)
+    except Exception as error:
         # A lost RPC response can follow an actual host commit. Read it before
         # deciding whether to roll back the local file or asset allocation.
-        pass
+        commit_error = error
     try:
         fresh=await owner.rpc('groups.state',room_id=room,_timeout=6)
         actual=_displayed(fresh)
@@ -71,7 +75,8 @@ async def save_scope_update(owner, directory, state, previous, entry, sync_asset
             return entry
         if actual==previous:
             await recover_scope_update(owner,directory,fresh,sync_assets)
-            raise ValueError('memory binding update was not committed')
+            detail = f': {commit_error}' if commit_error is not None else ''
+            raise ValueError('memory binding update was not committed' + detail) from commit_error
     except ValueError:
         raise
     except Exception:

@@ -260,6 +260,29 @@ test('binding action response wins over a stale binding refresh', async t => {
   assert.match(panel.visibleText(), /已绑定到本项目/)
 })
 
+test('a rejected binding displays its error beside the asset action', async t => {
+  const assetId = 'mem-binding-rejected'
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: {
+      confirmed: true, can_manage: true, scope_digest: 'scope-current',
+      scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+    },
+    memoryAssets: [{ id: assetId, title: 'Binding rejected asset' }],
+    onMemoryAction: async () => { throw new Error('room notes exceed the 4096 byte limit') },
+  })
+
+  await panel.click('绑定到本项目')
+
+  assert.equal(panel.memoryCalls[0].asset_id, assetId)
+  assert.equal(panel.buttons('解除本项目绑定').length, 0)
+  let card = panel.button('绑定到本项目').parent
+  while (card && !(card.type === 'div' && card.props.style?.border === '1px solid #d1d5db')) card = card.parent
+  assert.ok(card, 'Expected the asset card')
+  const localStatus = card.findAllByProps({ role: 'status' })
+  assert.equal(localStatus.length, 1, 'The asset card must show the operation result')
+  assert.match(localStatus[0].children.join(''), /共享记忆操作失败.*4096 byte limit/)
+})
+
 test('existing memory binding controls remain disabled for a viewer', async t => {
   const panel = await openPanel(t, () => wrap(profile()), {
     memoryBinding: {

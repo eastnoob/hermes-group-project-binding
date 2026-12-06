@@ -549,6 +549,7 @@ function RoleClaimPanel() {
   const memoryForm = { purpose: 'project_context', priority: 100, enabled: true }
   const [memoryOperationBusy, setMemoryOperationBusy] = useState(false)
   const [memoryOperationMessage, setMemoryOperationMessage] = useState('')
+  const [memoryOperationAssetId, setMemoryOperationAssetId] = useState('')
   const [memoryStatuses, setMemoryStatuses] = useState([])
   const [memoryStatusMessage, setMemoryStatusMessage] = useState('')
   const [taskDraftOpen, setTaskDraftOpen] = useState(false)
@@ -600,6 +601,7 @@ function RoleClaimPanel() {
     setWriterMemberId('')
     setMemoryOperationBusy(false)
     setMemoryOperationMessage('')
+    setMemoryOperationAssetId('')
     memoryStatusEpoch.current.next()
     setMemoryStatuses([])
     setMemoryStatusMessage('')
@@ -805,6 +807,7 @@ function RoleClaimPanel() {
   }
 
   const memoryAction = async (action, fields = {}) => {
+    setMemoryOperationAssetId(fields.asset_id || '')
     if (!memoryBinding?.confirmed || !memoryBinding?.can_manage) {
       setMemoryOperationMessage('当前宿主未确认你是群房主，记忆管理保持关闭')
       return
@@ -1255,6 +1258,7 @@ function RoleClaimPanel() {
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('删除', 'memory-delete', { asset_id: asset.id }) }, '删除'),
           ),
+          memoryOperationAssetId === asset.id && memoryOperationMessage && h('div', { role: 'status', style: { marginTop: 8, fontSize: 13, color: '#4b5563' } }, memoryOperationMessage),
         )
       }),
       h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-reconcile') }, '重新核对 Agent 绑定'),

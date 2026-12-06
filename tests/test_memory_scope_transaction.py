@@ -9,12 +9,11 @@ import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
-from binding import read_room_binding, replace_context_binding_notes, write_room_binding
+from binding import read_room_binding, read_context_binding_notes, replace_context_binding_notes, write_room_binding
 
 
 def read_context_binding(notes):
-    return next((json.loads(line[len('Hermes project binding '):])
-        for line in reversed(notes.splitlines()) if line.startswith('Hermes project binding ')),None)
+    return read_context_binding_notes(notes)
 
 
 class Host:
@@ -30,6 +29,8 @@ class Host:
             if self.unreadable:
                 raise TimeoutError('temporary read failure')
             return deepcopy(self.state)
+        if len(params['notes'].encode('utf-8')) > 4096:
+            raise ValueError('notes must be at most 4096 bytes')
         event=params['event_id']
         if event in self.events and self.events[event] != params['notes']:
             raise ValueError('event_id already exists with different content')
@@ -70,6 +71,66 @@ class ScopeTransactionTests(unittest.TestCase):
             self.previous,self.entry,self.sync))
         self.assertEqual(actual,self.entry)
         self.assertEqual(read_room_binding(self.directory,'room'),self.entry)
+
+    def test_large_record_commits_and_recovers_a_lost_response_under_host_limit(self):
+        from memory_scope_transaction import save_scope_update
+        from test_context_binding_notes import large_record
+        self.entry = {**large_record(), 'memory_revision_event_id': 'memory-request'}
+        self.entry['scope']['room_id'] = 'room'
+        self.host.lose_response = True
+        actual = asyncio.run(save_scope_update(self.host, self.directory, self.host.state,
+            self.previous, self.entry, self.sync))
+        self.assertEqual(actual, self.entry)
+        self.assertLessEqual(len(self.host.state['context']['notes'].encode()), 4096)
+        self.assertEqual(read_context_binding(self.host.state['context']['notes']), self.entry)
+        self.assertEqual(read_room_binding(self.directory, 'room'), self.entry)
+
+    def test_notes_capacity_failure_preserves_local_record_and_has_no_journal(self):
+        from memory_scope_transaction import save_scope_update
+        self.host.state['context']['notes'] = replace_context_binding_notes(
+            '人' * 1300, 'Hermes project binding ', self.previous)
+        self.entry['scope']['padding'] = '0123456789' * 1000
+        with self.assertRaisesRegex(ValueError, '4096'):
+            asyncio.run(save_scope_update(self.host, self.directory, self.host.state,
+                self.previous, self.entry, self.sync))
+        self.assertEqual(read_room_binding(self.directory, 'room'), self.previous)
+        self.assertIsNone(read_room_binding(self.directory / 'transactions', 'room'))
+        self.assertEqual(self.synced, [(self.entry['scope'], self.previous['scope'])])
+
+    def test_notes_capacity_failure_retains_journal_if_asset_rollback_fails(self):
+        from memory_scope_transaction import save_scope_update
+        self.host.state['context']['notes'] = replace_context_binding_notes(
+            '人' * 1300, 'Hermes project binding ', self.previous)
+
+        async def fail_sync(before, after):
+            raise RuntimeError('asset rollback unavailable')
+
+        # The old record fits; the new record needs more space than remains.
+        self.entry['scope']['padding'] = '0123456789' * 1000
+        with self.assertRaisesRegex(ValueError, '4096'):
+            replace_context_binding_notes(self.host.state['context']['notes'],
+                'Hermes project binding ', self.entry)
+        with self.assertRaisesRegex(RuntimeError, 'asset rollback unavailable'):
+            asyncio.run(save_scope_update(self.host, self.directory, self.host.state,
+                self.previous, self.entry, fail_sync))
+        self.assertEqual(read_room_binding(self.directory, 'room'), self.previous)
+        self.assertIsNotNone(read_room_binding(self.directory / 'transactions', 'room'))
+
+    def test_host_refusal_is_reported_after_verified_rollback(self):
+        from memory_scope_transaction import save_scope_update
+        original_rpc = self.host.rpc
+
+        async def refusing_rpc(method, **params):
+            if method == 'groups.context':
+                raise ValueError('host context refusal detail')
+            return await original_rpc(method, **params)
+
+        self.host.rpc = refusing_rpc
+        with self.assertRaisesRegex(ValueError, 'not committed: host context refusal detail'):
+            asyncio.run(save_scope_update(self.host, self.directory, self.host.state,
+                self.previous, self.entry, self.sync))
+        self.assertEqual(read_room_binding(self.directory, 'room'), self.previous)
+        self.assertIsNone(read_room_binding(self.directory / 'transactions', 'room'))
 
     def test_unverifiable_outcome_is_recovered_from_fresh_host_state(self):
         from memory_scope_transaction import save_scope_update, recover_scope_update

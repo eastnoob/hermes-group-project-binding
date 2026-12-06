@@ -50,6 +50,7 @@ try:
         replace_current_turn,
         select_source_event,
         replace_context_binding_notes,
+        read_context_binding_notes,
         binding_is_current,
         merge_room_log_events,
         select_discussion_source,
@@ -111,6 +112,7 @@ except ImportError:
         replace_current_turn,
         select_source_event,
         replace_context_binding_notes,
+        read_context_binding_notes,
         binding_is_current,
         merge_room_log_events,
         select_discussion_source,
@@ -176,7 +178,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "binding-state-0.1.15-20261206"
+BUILD_ID = "binding-notes-0.1.16-20261206"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -1209,10 +1211,7 @@ def _setup_context(config, room_id, team_id, task_id=None, *, session_id="", own
 
 
 def read_context_binding(notes):
-    for line in reversed(str(notes or "").splitlines()):
-        if line.startswith(PREFIX):
-            return json.loads(line[len(PREFIX):])
-    return None
+    return read_context_binding_notes(notes, PREFIX)
 
 
 async def room_ids(config):

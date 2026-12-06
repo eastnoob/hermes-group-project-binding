@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "plugin": "hermes-group-project-binding",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "files": [
     {
       "path": "INSTALL.md",
@@ -13,7 +13,7 @@
     },
     {
       "path": "__init__.py",
-      "sha256": "c9f0c0a91e5fbb93efcb0b5844d891a105983e498e1c62ff8f066014f954da43"
+      "sha256": "e583d0ddeb8d74275d99d2f1d70828b9a496fd21edf1418b38dffd356aaf6506"
     },
     {
       "path": "agent_profiles.py",
@@ -21,7 +21,7 @@
     },
     {
       "path": "binding.py",
-      "sha256": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4"
+      "sha256": "68e6357c164043ecc5ff12582a568bbece99957bb6ac0e3fbda5263c0112fc8c"
     },
     {
       "path": "core_metadata.py",
@@ -29,7 +29,7 @@
     },
     {
       "path": "desktop/plugin.js",
-      "sha256": "19ca8729190b5cd5d36161f75c8837cef00a25b0d0a1eee774dfb3408c1d44fd"
+      "sha256": "bd814ae9b08b926a44fed22d6f59ee0d3d1b578c6c0434f6e913b3b93014c28b"
     },
     {
       "path": "memory_assets.py",
@@ -41,7 +41,7 @@
     },
     {
       "path": "memory_scope_transaction.py",
-      "sha256": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32"
+      "sha256": "07f74bc39ffa1807160d5f1c2d393be3eabe38489a5cf4350f6a937e8862aba0"
     },
     {
       "path": "memory_status.py",
@@ -57,7 +57,7 @@
     },
     {
       "path": "plugin.yaml",
-      "sha256": "c0376b585bea61b325d7de600b361b5beb0e71d119821b1d4fdf3d6b5caac773"
+      "sha256": "a2c650d60a72fe314d75670d44a711e4bed9a7fbe5a8f176ef1cc130e880f34c"
     },
     {
       "path": "runtime_logs.py",
