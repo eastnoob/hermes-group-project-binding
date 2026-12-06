@@ -869,8 +869,6 @@ function RoleClaimPanel() {
 
   const loadMemoryBinding = async (id, { preserveOnError = false } = {}) => {
     if (submitActive.current) return
-    const submissionEpoch = submitEpoch.current.next()
-    // A submission advances this epoch so older reads cannot restore an old Team.
     const requestId = memoryBindingEpoch.current.next()
     if (!id) {
       setMemoryBinding(null)
@@ -879,7 +877,7 @@ function RoleClaimPanel() {
     try {
       const value = await groupOwnerMemory(id, { action: 'memory-binding' })
       if (!memoryBindingEpoch.current.isCurrent(requestId) || roomId !== id
-          || submitActive.current || !submitEpoch.current.isCurrent(submissionEpoch)) return
+          || submitActive.current) return
       if (preserveOnError && (!value?.confirmed || !value?.scope)) return
       setMemoryBinding(value)
       setMemoryBindingUncertain(false)
@@ -890,7 +888,7 @@ function RoleClaimPanel() {
       return value
     } catch {
       if (!preserveOnError && memoryBindingEpoch.current.isCurrent(requestId) && roomId === id
-          && !submitActive.current && submitEpoch.current.isCurrent(submissionEpoch)) setMemoryBinding(null)
+          && !submitActive.current) setMemoryBinding(null)
     }
   }
 
@@ -1044,6 +1042,7 @@ function RoleClaimPanel() {
   const refreshSubmission = async () => {
     if (submitActive.current || !submitAttempt.current) return
     const requestEpoch = submitEpoch.current.next()
+    memoryBindingEpoch.current.next()
     submitActive.current = true
     setBusy(true)
     try {

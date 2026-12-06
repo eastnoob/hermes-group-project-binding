@@ -470,6 +470,16 @@ test('project submission and public memory configuration cannot write concurrent
   assert.equal(panel.button(submitLabel).props.disabled, true)
 })
 
+test('a slow initial binding read survives normal role selection before any submission', async t => {
+  const pending = deferred()
+  const panel = await openPanel(t, () => wrap(profile()), { onMemoryBindingQuery: () => pending.promise })
+  await panel.change(roleLabel, secondLink)
+  await act(async () => pending.resolve(sharedBinding()))
+  assert.equal(panel.buttons(saveSharedPermissionsLabel).length, 1)
+  assert.equal(panel.byLabel(roleLabel).props.value, secondLink)
+  assert.equal(panel.submitCalls.length, 0)
+})
+
 test('automatic L1 timeout is an amber inconclusive observation with its historical source event', async t => {
   const panel = await openPanel(t, () => wrap(profile()), {
     memoryStatuses: [{
