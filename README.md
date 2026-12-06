@@ -21,6 +21,13 @@ runtime logs remain outside the repository.
 
 This plugin dynamically binds a Canonical room to a Tencent Team and Task. The primary interface is the Hermes WebApp. Its supported desktop-plugin half opens the project-binding form, reads the authenticated room roster through Gateway RPC, asks the plugin command bridge for live Core metadata, and submits a versioned proposal. The native room approval remains the final owner confirmation. Ordinary group turns receive Tencent's four official routing headers.
 
+After confirming a project, **已有记忆与项目绑定** lists the current Team's existing
+Chat Memory assets with a **绑定到本项目** button on each unbound item. Legacy
+`mem-*` assets remain selectable and bindable through Tencent's type, Team and
+permission checks. Allocating an old custom asset does not establish that its
+content can be recalled. Use a native public source to save and verify shared
+content.
+
 The WebApp entry is `desktop/plugin.js`, loaded from the host's supported `desktop-plugins/<id>/plugin.js` surface. Native Desktop can load the same package, but it is optional. Project mode stays inactive when the authenticated WebApp loader surface is unavailable.
 
 The dynamic flow does not require a `project-options.json` room or member map. The legacy file remains accepted for compatibility with existing confirmed rooms and the text fallback.

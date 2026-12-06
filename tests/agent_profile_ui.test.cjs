@@ -81,6 +81,7 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
         return { sessions: [{ source: 'bot_room', room_id: roomId, session_id: sessionId }] }
       }
       if (method === `${rpcPrefix}query` && Object.hasOwn(queryReplies, params.action)) {
+        if (params.action === 'memory-assets') return wrap({ assets: currentMemoryAssets })
         return wrap(queryReplies[params.action])
       }
       if (method === `${rpcPrefix}memory`) {
@@ -174,6 +175,72 @@ const promptLabel = `${member.profile} 的已有 Agent 提示词`
 const openLabel = '编辑已有 Agent'
 const saveLabel = '保存 Agent 资料'
 const retryRefreshLabel = '重试会话刷新'
+
+test('existing memory assets show project binding controls without opening advanced settings', async t => {
+  const assetId = 'mem-existing-team-asset'
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: {
+      confirmed: true, can_manage: true, scope_digest: 'scope-current',
+      scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+    },
+    memoryAssets: [{ id: assetId, title: 'Existing shared memory' }],
+    onMemoryAction: async () => ({ response: {} }),
+  })
+
+  const bind = panel.button('绑定到本项目')
+  for (let ancestor = bind.parent; ancestor; ancestor = ancestor.parent) {
+    assert.ok(ancestor.type !== 'details' || ancestor.props.open, 'Existing memory binding must be visible')
+  }
+  const sources = panel.byLabel('已有团队共享记忆来源（可选，1 个）')
+  assert.ok(sources.findAllByType('option').some(option => option.props.value === assetId))
+  await panel.click('绑定到本项目')
+  assert.equal(panel.memoryCalls.length, 1)
+  assert.equal(panel.memoryCalls[0].action, 'memory-bind')
+  assert.equal(panel.memoryCalls[0].asset_id, assetId)
+})
+
+test('existing native source binding is visible and updates its project state after saving', async t => {
+  const assetId = `chat_memory-${teamId}-existing-agent`
+  const initialBinding = {
+    confirmed: true, can_manage: true, scope_digest: 'scope-current',
+    scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+  }
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: initialBinding,
+    memoryAssets: [{ id: assetId, title: 'Existing agent memory' }],
+    onMemoryAction: async () => ({
+      response: {},
+      binding: {
+        ...initialBinding,
+        scope: {
+          ...initialBinding.scope,
+          shared_memory_bindings: [{ memory_id: assetId, purpose: 'project_context', priority: 100, enabled: true, bound_agent_ids: [firstAgent] }],
+        },
+      },
+    }),
+  })
+
+  for (let ancestor = panel.button('绑定到本项目').parent; ancestor; ancestor = ancestor.parent) {
+    assert.ok(ancestor.type !== 'details' || ancestor.props.open, 'Existing memory binding must be visible')
+  }
+  await panel.click('绑定到本项目')
+  assert.equal(panel.memoryCalls[0].asset_id, assetId)
+  assert.equal(panel.buttons('绑定到本项目').length, 0)
+  assert.equal(panel.buttons('解除本项目绑定').length, 1)
+})
+
+test('existing memory binding controls remain disabled for a viewer', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: {
+      confirmed: true, can_manage: false,
+      scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+    },
+    memoryAssets: [{ id: 'mem-existing-team-asset', title: 'Existing shared memory' }],
+  })
+
+  assert.equal(panel.button('绑定到本项目').props.disabled, true)
+  assert.deepEqual(panel.memoryCalls, [])
+})
 
 test('confirmed project can explicitly create and bind a native public memory source', async t => {
   const initialBinding = {

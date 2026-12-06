@@ -918,7 +918,7 @@ function RoleClaimPanel() {
   }
 
   const projectBindings = memoryBinding?.scope?.shared_memory_bindings ?? []
-  const visibleMemoryAssets = useMemo(() => (memoryAssets || []).filter(asset => String(asset.id).startsWith('chat_memory-')), [memoryAssets])
+  const visibleMemoryAssets = memoryAssets || []
   const sharedPolicy = memoryBinding?.scope?.shared_memory_policy ?? {}
   const sharedSource = memoryBinding?.scope?.shared_memory_source
   const currentWriter = members.find(member => member.member_id === sharedPolicy.writer_member_id)
@@ -993,11 +993,13 @@ function RoleClaimPanel() {
             setMemoryMode(event.target.value ? 'existing' : 'private')
           },
           hint: memoryMode === 'existing' && sharedMemoryId
-            ? '团队可读。请确认此来源中的内容适合共享。'
+            ? String(sharedMemoryId).startsWith('mem-')
+              ? '旧自建资产可以绑定；它没有原生记忆来源，绑定不代表正文可被召回。'
+              : '团队可读。请确认此来源中的内容适合共享。'
             : '没有现成来源时，确认项目后可选择管理员，再创建并绑定新的团队来源。',
         },
           h('option', { value: '' }, '稍后配置公共记忆管理员'),
-          visibleMemoryAssets.map(asset => h('option', { key: asset.id, value: asset.id }, `${asset.title || '未命名记忆'} · ${asset.id}`))
+          visibleMemoryAssets.map(asset => h('option', { key: asset.id, value: asset.id }, `${asset.title || '未命名记忆'} · ${asset.id}${String(asset.id).startsWith('mem-') ? ' · 旧自建资产' : ''}`))
         ),
         h('p', { style: { margin: '8px 0', fontSize: 13, color: '#4b5563' } },
           currentWriter
@@ -1205,9 +1207,9 @@ function RoleClaimPanel() {
         )
       }),
       memoryOperationMessage && h('div', { role: 'status', style: { marginTop: 10, color: '#4b5563' } }, memoryOperationMessage),
-      h('details', { style: { marginTop: 16 } },
-      h('summary', { style: { cursor: 'pointer', fontWeight: 600 } }, '高级：已有资产与绑定管理'),
-      h('p', { style: { fontSize: 12, color: '#6b7280' } }, '已有资产按原权限使用。旧 mem-* 仅为元数据占位，不能据此判断公共内容已保存。'),
+      h('div', { style: { marginTop: 16 } },
+      h('h3', { style: { margin: '0 0 8px', fontSize: 15 } }, '已有记忆与项目绑定'),
+      h('p', { style: { fontSize: 12, color: '#6b7280' } }, '选择已有资产并绑定给本项目成员。旧 mem-* 自建资产也可绑定，但没有原生记忆来源；绑定成功不代表正文可被召回。'),
       (teamId === memoryBinding.scope?.team_id ? memoryAssets : []).map(asset => {
         const binding = projectBindings.find(item => item.memory_id === asset.id)
         return h('div', {
@@ -1219,7 +1221,7 @@ function RoleClaimPanel() {
           h('div', { style: { fontSize: 12, color: '#6b7280' } }, `L0-L3：${JSON.stringify(asset.content_counts || asset.counts || {})} · 更新时间：${asset.last_updated || asset.updated_at || '未知'} · 最近失败：${asset.last_failure || '无'}`),
           binding && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `用途：${binding.purpose} · 优先级：${binding.priority} · ${binding.enabled ? '已启用' : '已停用'} · Agent：${(binding.bound_agent_ids || []).join(', ') || '无'}`),
           h('div', { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' } },
-            !binding && String(asset.id).startsWith('chat_memory-') && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }) }, '绑定到本项目'),
+            !binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }) }, '绑定到本项目'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('解除本项目绑定', 'memory-unbind', { asset_id: asset.id }) }, '解除本项目绑定'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('清空内容', 'memory-clear', { asset_id: asset.id }) }, '清空内容'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),

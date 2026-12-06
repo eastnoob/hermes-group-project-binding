@@ -11,6 +11,9 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.14 restores visible, per-asset project binding controls for existing
+Team Chat Memory assets, including legacy `mem-*` records. Binding an old custom
+asset does not create a native content source or prove recall is available.
 Version 0.1.13 adds an owner-only action that creates and binds a real native
 `chat_memory-*` source to every Agent in the confirmed project. Version 0.1.12
 adds editing of existing Tencent Agent profiles and native session cache refresh.
