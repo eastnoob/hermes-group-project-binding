@@ -1,0 +1,203 @@
+{
+  "date": "2026-12-06",
+  "timezone": "Europe/Berlin",
+  "tests": {
+    "python_passed": 157,
+    "react_passed": 55,
+    "release_script_isolation_passed": 7,
+    "javascript_syntax": "passed",
+    "diff_check": "passed",
+    "transient_failure": {
+      "test": "test_shared_memory_source.SourceTests.test_unknown_stays_unknown_without_blind_retry",
+      "error": "Windows temporary-file os.replace WinError 5",
+      "focused_rerun_passed": 14,
+      "full_rerun_passed": 157
+    }
+  },
+  "independent_review": "no blocking findings after final fixes; independently reran all 55 React tests",
+  "audit": {
+    "result": "passed",
+    "deployment": {
+      "stage": "complete",
+      "ref": "fcfd7b404768510fcf9e87304ee165d48c56ca1a",
+      "version": "0.1.22",
+      "build": "submit-feedback-0.1.22-20261206",
+      "profiles": 9,
+      "configured_profiles": 7,
+      "test_only_profiles": 2,
+      "desktop_sha256": "64140c06bbf6445835ad1045e1c571483b5abe33d78b0614f65a6f479c977542",
+      "configurations_unchanged": true,
+      "bindings_unchanged": true,
+      "production_bindings_unchanged": true,
+      "production_policy": {
+        "mode": "admin_only",
+        "writer_member_id": "literature-review-lead"
+      },
+      "native_guidance_sync_requested": false,
+      "group_messages_requested": false,
+      "http_status": 200,
+      "overall": "ok",
+      "active_agents": 0,
+      "active_work": 0
+    },
+    "profiles": [
+      {
+        "profile": "default",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "literature-researcher",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "literature-review-lead",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "papercritic",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "paperwriter",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "personalassistant-hub",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "slave",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "project-memory-test",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": false,
+        "new_runtime_load_trace": false,
+        "test_only_installation": true
+      },
+      {
+        "profile": "project-memory-test-2",
+        "version": "0.1.22",
+        "verified_files": 21,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": false,
+        "new_runtime_load_trace": false,
+        "test_only_installation": true
+      }
+    ],
+    "production_policy": {
+      "mode": "admin_only",
+      "writer_member_id": "literature-review-lead"
+    },
+    "configured_runtime_count": 7,
+    "test_only_installation_count": 2,
+    "desktop_sha256": "64140c06bbf6445835ad1045e1c571483b5abe33d78b0614f65a6f479c977542"
+  },
+  "observation_history": {
+    "result": "passed",
+    "profiles": [
+      {
+        "profile": "default",
+        "history_present": true,
+        "history_bytes_preserved": true,
+        "rows": 36
+      },
+      {
+        "profile": "literature-researcher",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "literature-review-lead",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "papercritic",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "paperwriter",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "personalassistant-hub",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "slave",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "project-memory-test",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      },
+      {
+        "profile": "project-memory-test-2",
+        "history_present": false,
+        "history_bytes_preserved": true,
+        "rows": 0
+      }
+    ]
+  },
+  "acceptance_boundary": "Production was checked read-only after official installation. No production binding submission, native memory creation, group message or guidance sync was used for acceptance."
+}

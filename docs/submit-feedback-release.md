@@ -34,7 +34,7 @@ canonical memory_id、权限版本和会话变化、并发创建与配置、日�
 一次本地全套运行的
 `test_shared_memory_source.SourceTests.test_unknown_stays_unknown_without_blind_retry`
 遇到 Windows 临时目录 `os.replace` 的 WinError 5，未修改该后端路径；对应文件的
-14 项测试单独重跑通过，并再次运行全套验证。此错误没有隐去或按代码回归忽略。
+14 项测试单独重跑通过，全套 157 项重跑也通过。此错误没有隐去或按代码回归忽略。
 
 中间提交 42f8163 的 0.1.21 已完成安装。发布复核发现其初始读取保护范围过宽，
 正常切换角色可能使慢读取被取消，随后修复并增加回归；最终以新 SHA 发布 0.1.22，
@@ -43,3 +43,10 @@ canonical memory_id、权限版本和会话变化、并发创建与配置、日�
 发布采用完整不可变 Git SHA、官方 Hermes CLI、逐安装空闲检查、九安装备份及
 manifest 校验，保护外部配置与全部绑定文件字节。部署结果和只读加载核验写入
 同目录 submit-feedback-deployment.json；生产没有通过测试提交真实绑定。
+
+最终代码提交 `fcfd7b404768510fcf9e87304ee165d48c56ca1a` 已推送并部署。
+九个安装目录均为 0.1.22，21 项 manifest 文件全部通过；七个配置实例出现当前
+BUILD 加载记录，两个测试安装未加载。桌面 reconcile 及脚本哈希一致，HTTP 200、
+overall ok；验收时 active agents/work 均为零。外部配置、全部绑定、管理员
+literature-review-lead 和 admin_only 模式保持；原有 36 条自动观察历史逐字节保留。
+备份目录为 `/srv/agent/backups/submit-feedback-0.1.22-20261206-fcfd7b404768`。
