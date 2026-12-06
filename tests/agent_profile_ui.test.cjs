@@ -56,6 +56,17 @@ function deferred() {
   return { promise, resolve }
 }
 
+function preparedProposal() {
+  return { version: 2, digest: 'proposal-fixture', scope: {
+    space_id: 'space-fixture', room_id: roomId, authority_epoch: 7,
+    team_id: teamId, task_id: taskId,
+    roles: { [member.member_id]: {
+      profile: member.profile, handle: member.handle, role_in_task: member.handle,
+      task_link_id: firstLink, agent_id: firstAgent, conversation_id: 'conversation-fixture',
+    } },
+  } }
+}
+
 function synthetic(exports) {
   return new SyntheticModule(Object.keys(exports), function () {
     for (const [key, value] of Object.entries(exports)) this.setExport(key, value)
@@ -66,11 +77,13 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
   const agentCalls = []
   const memoryCalls = []
   const queryCalls = []
+  const submitCalls = []
   let currentMemoryBinding = memoryOptions.memoryBinding ?? { confirmed: false }
   let currentMemoryAssets = memoryOptions.memoryAssets ?? []
   const queryReplies = {
     catalog: { room: { members: [member] }, catalog: [{ team: { team_id: teamId }, tasks: [{ task_id: taskId }] }] },
     roles: { room: { members: [member] }, options: roleOptions },
+    prepare: { proposal: preparedProposal() },
     'memory-assets': { assets: currentMemoryAssets },
     'memory-status': { statuses: memoryOptions.memoryStatuses ?? [] },
   }
@@ -83,8 +96,13 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
       }
       if (method === `${rpcPrefix}query` && Object.hasOwn(queryReplies, params.action)) {
         queryCalls.push(params)
+        if (params.action === 'prepare' && memoryOptions.onPrepare) return await memoryOptions.onPrepare(params)
         if (params.action === 'memory-assets') return wrap({ assets: currentMemoryAssets })
         return wrap(queryReplies[params.action])
+      }
+      if (method === `${rpcPrefix}submit`) {
+        submitCalls.push(params)
+        return await memoryOptions.onSubmit(params)
       }
       if (method === `${rpcPrefix}memory`) {
         if (params.action === 'memory-binding') {
@@ -174,7 +192,7 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
   await change('项目 Task', taskId)
   assert.equal(byLabel(`${member.profile} 的角色`).props.value, firstLink)
   assert.deepEqual(agentCalls, [])
-  return { agentCalls, memoryCalls, queryCalls, byLabel, button, buttons, change, click, optionText, status, textNode, unmount, visibleText }
+  return { agentCalls, memoryCalls, queryCalls, submitCalls, byLabel, button, buttons, change, click, optionText, status, textNode, unmount, visibleText }
 }
 
 const roleLabel = `${member.profile} 的角色`
@@ -190,16 +208,267 @@ const syncSharedGuidanceLabel = '同步 Agent 协作说明'
 
 function sharedBinding(policy = { writer_member_id: member.member_id, policy_version: 1 }, overrides = {}) {
   return {
-    confirmed: true, can_manage: true, scope_digest: 'scope-before',
+    confirmed: true, can_manage: true, scope_digest: 'scope-before', memory_sync_state: 'confirmed',
     scope: {
+      space_id: 'space-fixture', room_id: roomId, authority_epoch: 7,
       team_id: teamId, task_id: taskId,
-      roles: { [member.member_id]: { agent_id: firstAgent } },
+      roles: { [member.member_id]: { agent_id: firstAgent, conversation_id: 'conversation-fixture' } },
       shared_memory_bindings: [],
       shared_memory_policy: policy,
     },
     ...overrides,
   }
 }
+
+const submitLabel = '确认并保存群项目绑定'
+const submitStatusLabel = '群项目绑定提交结果'
+const savedReply = '本群项目已确认，可以正常聊天'
+
+test('binding submission reports progress beside its confirmation controls and keeps a local operation log', async t => {
+  const prepared = deferred()
+  const saved = deferred()
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onPrepare: () => prepared.promise,
+    onSubmit: () => saved.promise,
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /正在校验/)
+  const summary = panel.textNode('确认摘要').parent
+  assert.equal(panel.byLabel(submitStatusLabel).parent, summary)
+  assert.equal(panel.button('保存中…').props.disabled, true)
+  assert.equal(panel.byLabel(roleLabel).props.disabled, true)
+  await act(async () => prepared.resolve(wrap({ proposal: { scope: {
+    team_id: teamId, task_id: taskId,
+    roles: { [member.member_id]: { task_link_id: firstLink, agent_id: firstAgent } },
+  } } })))
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /正在保存/)
+  assert.equal(panel.submitCalls.length, 1)
+  await act(async () => saved.resolve(wrap(savedReply)))
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /已保存.*状态.*未确认/)
+  const log = panel.byLabel('群项目绑定操作日志').findAllByType('li').map(row => row.children.join('')).join('\n')
+  assert.match(log, /正在校验[\s\S]*正在保存[\s\S]*已保存/)
+  assert.doesNotMatch(panel.visibleText(), /等待房主确认/)
+  assert.match(panel.visibleText(), /自动 L1.*不记录项目绑定/)
+})
+
+test('binding success survives unrelated history refreshes and confirms the exact saved selection', async t => {
+  let committed = false
+  const binding = sharedBinding()
+  binding.scope.roles[member.member_id].task_link_id = firstLink
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onMemoryBindingQuery: () => committed ? binding : { confirmed: false },
+    onSubmit: () => { committed = true; return wrap(savedReply) },
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /已保存.*重新读取已确认/)
+  assert.match(panel.visibleText(), /写入群绑定：已保存/)
+  await panel.click('刷新观察记录')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /已保存.*重新读取已确认/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('binding proposal rejection stays visible and never claims a saved binding', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onSubmit: () => wrap('project changed while approval was pending'),
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /未保存.*项目.*变化/)
+  assert.doesNotMatch(panel.byLabel(submitStatusLabel).children.join(''), /已保存/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('a prepare failure reports no submission and does not call the owner save RPC', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onPrepare: () => { throw new Error('catalog unavailable') },
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /未提交.*catalog unavailable/)
+  assert.equal(panel.submitCalls.length, 0)
+})
+
+test('a timed out binding save only rereads status and does not resubmit an unknown write', async t => {
+  let committed = false
+  const binding = sharedBinding()
+  binding.scope.roles[member.member_id].task_link_id = firstLink
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onMemoryBindingQuery: () => committed ? binding : { confirmed: false },
+    onSubmit: () => { throw new Error('RPC timeout') },
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /结果待确认/)
+  assert.equal(panel.button(submitLabel).props.disabled, true)
+  assert.equal(panel.submitCalls.length, 1)
+  committed = true
+  await panel.click('重新读取绑定状态')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /当前绑定已匹配.*提交回执仍未知/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('a timeout cannot confirm an older binding with a different role or selected memory', async t => {
+  const binding = sharedBinding()
+  binding.scope.roles[member.member_id] = { agent_id: secondAgent, task_link_id: secondLink }
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: binding,
+    onSubmit: () => { throw new Error('connection closed') },
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /结果待确认.*不匹配/)
+  assert.doesNotMatch(panel.byLabel(submitStatusLabel).children.join(''), /当前绑定已匹配/)
+})
+
+test('a known owner rejection is a visible failure instead of an inconclusive write', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onSubmit: () => { throw new Error('owner authorization denied') },
+  })
+  await panel.click(panel.buttons(submitLabel).length ? submitLabel : '提交并请求房主确认')
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /保存失败.*owner authorization denied/)
+  assert.equal(panel.button(submitLabel).props.disabled, false)
+})
+
+test('an existing memory selection is confirmed using canonical memory_id and its binding settings', async t => {
+  const assetId = 'chat_memory-selected'
+  const binding = sharedBinding()
+  binding.scope.roles[member.member_id].task_link_id = firstLink
+  binding.scope.shared_memory_bindings = [{ memory_id: assetId, purpose: 'project_context', priority: 100, enabled: true }]
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: binding, memoryAssets: [{ id: assetId, title: 'Selected memory' }],
+    onSubmit: () => wrap(savedReply),
+  })
+  await panel.change('已有团队共享记忆来源（可选，1 个）', assetId)
+  await panel.click(submitLabel)
+  assert.equal(panel.submitCalls[0].memory_setup.asset_id, assetId)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /重新读取已确认/)
+})
+
+test('an older memory binding cannot confirm an unknown submission for another selected memory', async t => {
+  const assetId = 'chat_memory-selected'
+  const binding = sharedBinding()
+  binding.scope.roles[member.member_id].task_link_id = firstLink
+  binding.scope.shared_memory_bindings = [{ memory_id: 'chat_memory-other', purpose: 'project_context', priority: 100, enabled: true }]
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: binding, memoryAssets: [{ id: assetId, title: 'Selected memory' }],
+    onSubmit: () => { throw new Error('owner RPC timeout') },
+  })
+  await panel.change('已有团队共享记忆来源（可选，1 个）', assetId)
+  await panel.click(submitLabel)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /结果待确认.*不匹配/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('a binding submission disables creation buttons in already open Task and Agent drafts', async t => {
+  const pending = deferred()
+  const panel = await openPanel(t, () => wrap(profile()), { onPrepare: () => pending.promise })
+  await panel.click('新建 Task')
+  await panel.change('Task 标题', 'New task')
+  await panel.click('新建 Agent')
+  await panel.change(`${member.profile} 的 Agent 名称`, 'New agent')
+  await panel.click(submitLabel)
+  assert.equal(panel.button('创建并选择 Task').props.disabled, true)
+  assert.equal(panel.button('创建并绑定 Agent').props.disabled, true)
+})
+
+test('a second prepare failure does not reuse the previous successful submission attempt', async t => {
+  let preparations = 0
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onPrepare: () => {
+      if (++preparations === 2) throw new Error('catalog unavailable')
+      return wrap({ proposal: { scope: { team_id: teamId, task_id: taskId, roles: {} } } })
+    },
+    onSubmit: () => wrap(savedReply),
+  })
+  await panel.click(submitLabel)
+  await panel.click(submitLabel)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /未提交.*catalog unavailable/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('a failed status reread preserves an explicit save acknowledgement', async t => {
+  let committed = false
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onMemoryBindingQuery: () => { if (committed) throw new Error('read unavailable'); return { confirmed: false } },
+    onSubmit: () => { committed = true; return wrap(savedReply) },
+  })
+  await panel.click(submitLabel)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /已保存.*重新读取失败.*read unavailable/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('an unmounted binding panel discards a late submit response before any status reread', async t => {
+  const pending = deferred()
+  let reads = 0
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onMemoryBindingQuery: () => { reads += 1; return { confirmed: false } },
+    onSubmit: () => pending.promise,
+  })
+  await panel.click(submitLabel)
+  const before = reads
+  await panel.unmount()
+  await act(async () => pending.resolve(wrap(savedReply)))
+  assert.equal(reads, before)
+})
+
+test('a stale authority epoch or role conversation cannot confirm a timed out binding', async t => {
+  for (const staleField of ['authority_epoch', 'conversation_id']) {
+    const binding = sharedBinding()
+    binding.scope.roles[member.member_id].task_link_id = firstLink
+    if (staleField === 'authority_epoch') binding.scope.authority_epoch = 6
+    else binding.scope.roles[member.member_id].conversation_id = 'old-conversation'
+    const panel = await openPanel(t, () => wrap(profile()), {
+      memoryBinding: binding,
+      onSubmit: () => { throw new Error('RPC timeout') },
+    })
+    await panel.click(submitLabel)
+    assert.match(panel.byLabel(submitStatusLabel).children.join(''), /结果待确认.*不匹配/)
+  }
+})
+
+test('rapid repeated activation starts one binding save and the operation log stays bounded', async t => {
+  const pending = deferred()
+  const panel = await openPanel(t, () => wrap(profile()), { onSubmit: () => pending.promise })
+  const activation = panel.button(submitLabel).props.onClick
+  await act(async () => { void activation(); void activation() })
+  assert.equal(panel.submitCalls.length, 1)
+  await act(async () => pending.resolve(wrap(savedReply)))
+  for (let count = 0; count < 9; count += 1) await panel.click('重新读取绑定状态')
+  assert.equal(panel.byLabel('群项目绑定操作日志').findAllByType('li').length, 8)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('an unrecognized save response stays inconclusive instead of stringifying an object as success', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), { onSubmit: () => wrap({ status: 'unexpected' }) })
+  await panel.click(submitLabel)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /结果待确认/)
+  assert.doesNotMatch(panel.byLabel(submitStatusLabel).children.join(''), /已保存|\[object Object\]/)
+  assert.equal(panel.submitCalls.length, 1)
+})
+
+test('an older binding read cannot overwrite the saved selection or clear its submission log', async t => {
+  const pending = deferred()
+  let reads = 0
+  const fresh = sharedBinding()
+  fresh.scope.roles[member.member_id].task_link_id = firstLink
+  const stale = sharedBinding()
+  stale.scope.team_id = 'old-team'
+  const panel = await openPanel(t, () => wrap(profile()), {
+    onMemoryBindingQuery: () => ++reads === 1 ? pending.promise : fresh,
+    onSubmit: () => wrap(savedReply),
+  })
+  await panel.click(submitLabel)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /重新读取已确认/)
+  await act(async () => pending.resolve(stale))
+  assert.equal(panel.byLabel('Team').props.value, teamId)
+  assert.match(panel.byLabel(submitStatusLabel).children.join(''), /重新读取已确认/)
+})
+
+test('project submission and public memory configuration cannot write concurrently', async t => {
+  const pending = deferred()
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(), onMemoryAction: () => pending.promise,
+    onSubmit: () => wrap(savedReply),
+  })
+  await panel.click(saveSharedPermissionsLabel)
+  assert.equal(panel.button(submitLabel).props.disabled, true)
+})
 
 test('automatic L1 timeout is an amber inconclusive observation with its historical source event', async t => {
   const panel = await openPanel(t, () => wrap(profile()), {

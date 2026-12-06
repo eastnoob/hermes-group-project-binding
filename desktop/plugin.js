@@ -453,6 +453,22 @@ function memoryActionOutcomeUnknown(error) {
   return !/owner|auth/i.test(text)
 }
 
+function submissionBindingMatches(binding, proposal, memorySetup) {
+  const scope = binding?.scope
+  const expected = proposal?.scope
+  if (!binding?.confirmed || binding.memory_sync_state !== 'confirmed' || !scope || !expected
+      || scope.team_id !== expected.team_id || scope.task_id !== expected.task_id) return false
+  if (!['space_id', 'room_id', 'authority_epoch'].every(key => scope[key] === expected[key])) return false
+  const roles = Object.entries(expected.roles ?? {})
+  if (!roles.length || roles.length !== Object.keys(scope.roles ?? {}).length) return false
+  if (!roles.every(([memberId, role]) => scope.roles[memberId]?.task_link_id === role.task_link_id
+      && scope.roles[memberId]?.agent_id === role.agent_id
+      && scope.roles[memberId]?.conversation_id === role.conversation_id)) return false
+  return memorySetup?.mode !== 'existing' || (scope.shared_memory_bindings ?? []).some(row =>
+    row.memory_id === memorySetup.asset_id && row.purpose === memorySetup.purpose
+      && Number(row.priority) === memorySetup.priority && row.enabled === memorySetup.enabled)
+}
+
 function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSaved }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -603,6 +619,12 @@ function RoleClaimPanel() {
   const [noticeMode, setNoticeMode] = useState('concise')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [submitState, setSubmitState] = useState('')
+  const [submitMessage, setSubmitMessage] = useState('')
+  const [submitLog, setSubmitLog] = useState([])
+  const submitEpoch = useRef(createRequestEpoch())
+  const submitAttempt = useRef(null)
+  const submitActive = useRef(false)
   const catalogEpoch = useRef(createRequestEpoch())
   const roleEpoch = useRef(createRequestEpoch())
   const memoryEpoch = useRef(createRequestEpoch())
@@ -610,6 +632,18 @@ function RoleClaimPanel() {
   const memoryBindingEpoch = useRef(createRequestEpoch())
   const memoryActionEpoch = useRef(createRequestEpoch())
   const setupEpoch = useRef(createRequestEpoch())
+
+  useEffect(() => {
+    submitEpoch.current.next()
+    submitAttempt.current = null
+    submitActive.current = false
+    setBusy(false)
+    setSubmitState('')
+    setSubmitMessage('')
+    setSubmitLog([])
+  }, [roomId, teamId, taskId, selections, memoryMode, sharedMemoryId])
+
+  useEffect(() => () => { submitEpoch.current.next() }, [])
 
   useEffect(() => {
     rooms().then(rows => {
@@ -706,6 +740,7 @@ function RoleClaimPanel() {
   }
 
   const createTaskDraft = async () => {
+    if (submitActive.current) return
     if (!teamId || !taskForm.title.trim()) {
       setSetupMessage('请填写 Task 标题')
       return
@@ -768,6 +803,7 @@ function RoleClaimPanel() {
   }
 
   const createAgentForMember = async member => {
+    if (submitActive.current) return
     const form = agentDrafts[member.member_id] ?? AGENT_FORM_INITIAL
     if (!teamId || !taskId || !form.name.trim()) {
       setSetupMessage('请填写 Agent 名称，并先选择 Team 和 Task')
@@ -832,6 +868,9 @@ function RoleClaimPanel() {
   }
 
   const loadMemoryBinding = async (id, { preserveOnError = false } = {}) => {
+    if (submitActive.current) return
+    const submissionEpoch = submitEpoch.current.next()
+    // A submission advances this epoch so older reads cannot restore an old Team.
     const requestId = memoryBindingEpoch.current.next()
     if (!id) {
       setMemoryBinding(null)
@@ -839,7 +878,8 @@ function RoleClaimPanel() {
     }
     try {
       const value = await groupOwnerMemory(id, { action: 'memory-binding' })
-      if (!memoryBindingEpoch.current.isCurrent(requestId) || roomId !== id) return
+      if (!memoryBindingEpoch.current.isCurrent(requestId) || roomId !== id
+          || submitActive.current || !submitEpoch.current.isCurrent(submissionEpoch)) return
       if (preserveOnError && (!value?.confirmed || !value?.scope)) return
       setMemoryBinding(value)
       setMemoryBindingUncertain(false)
@@ -849,11 +889,13 @@ function RoleClaimPanel() {
       if (confirmedTeamId && confirmedTeamId !== teamId) setTeamId(confirmedTeamId)
       return value
     } catch {
-      if (!preserveOnError && memoryBindingEpoch.current.isCurrent(requestId) && roomId === id) setMemoryBinding(null)
+      if (!preserveOnError && memoryBindingEpoch.current.isCurrent(requestId) && roomId === id
+          && !submitActive.current && submitEpoch.current.isCurrent(submissionEpoch)) setMemoryBinding(null)
     }
   }
 
   const memoryAction = async (action, fields = {}) => {
+    if (submitActive.current) return
     setMemoryOperationAssetId(fields.asset_id || '')
     if (!memoryBinding?.confirmed || !memoryBinding?.can_manage) {
       setMemoryOperationMessage('当前宿主未确认你是群房主，记忆管理保持关闭')
@@ -966,11 +1008,62 @@ function RoleClaimPanel() {
     if (roomId) void loadMemoryBinding(roomId)
   }, [roomId])
 
-  const submit = async () => {
-    if (!validateSelections()) return
-    const requestEpoch = setupEpoch.current.next()
+  const reportSubmission = (status, text) => {
+    setSubmitState(status)
+    setSubmitMessage(text)
+    const time = new Date().toLocaleTimeString()
+    setSubmitLog(previous => [...previous, `${time} · ${text}`].slice(-8))
+  }
+
+  const rereadSubmission = async requestEpoch => {
+    const attempt = submitAttempt.current
+    if (!attempt) return
+    try {
+      const value = await groupOwnerMemory(roomId, { action: 'memory-binding' })
+      if (!submitEpoch.current.isCurrent(requestEpoch)) return
+      const matches = submissionBindingMatches(value, attempt.proposal, attempt.memorySetup)
+      if (value?.confirmed && value.scope) {
+        setMemoryBinding(value)
+        setMemoryBindingUncertain(false)
+        setWriterMemberId(value.scope.shared_memory_policy?.writer_member_id ?? '')
+        setSharedWriteMode(value.scope.shared_memory_policy?.mode ?? 'admin_only')
+      }
+      reportSubmission(attempt.acknowledged ? 'saved' : matches ? 'matched' : 'unknown',
+        attempt.acknowledged
+          ? matches ? '已保存；重新读取已确认当前绑定。' : '已保存；服务器已确认，当前面板状态尚未确认，请重新读取绑定状态。'
+          : matches ? '当前绑定已匹配所选配置；本次提交回执仍未知，没有重新提交。'
+            : '结果待确认；当前读取的绑定与所选配置不匹配，请稍后重新读取，避免重复提交。')
+    } catch (error) {
+      if (!submitEpoch.current.isCurrent(requestEpoch)) return
+      reportSubmission(attempt.acknowledged ? 'saved' : 'unknown', attempt.acknowledged
+        ? `已保存；服务器已确认，但状态重新读取失败：${String(error)}`
+        : `结果待确认；状态重新读取失败：${String(error)}。请稍后重新读取，避免重复提交。`)
+    }
+  }
+
+  const refreshSubmission = async () => {
+    if (submitActive.current || !submitAttempt.current) return
+    const requestEpoch = submitEpoch.current.next()
+    submitActive.current = true
     setBusy(true)
-    setMessage('正在重新校验提案并等待房主确认…')
+    try {
+      await rereadSubmission(requestEpoch)
+    } finally {
+      if (submitEpoch.current.isCurrent(requestEpoch)) {
+        submitActive.current = false
+        setBusy(false)
+      }
+    }
+  }
+
+  const submit = async () => {
+    if (submitActive.current || setupBusy || memoryOperationBusy || submitState === 'unknown' || !validateSelections()) return
+    const requestEpoch = submitEpoch.current.next()
+    memoryBindingEpoch.current.next()
+    submitActive.current = true
+    submitAttempt.current = null
+    setBusy(true)
+    reportSubmission('preparing', '正在校验当前项目和角色；尚未提交保存…')
     const submitRequestId = createSetupRequestId()
     const memorySetup = memoryMode === 'existing' && sharedMemoryId
         ? {
@@ -986,7 +1079,7 @@ function RoleClaimPanel() {
         action: 'prepare', team_id: teamId, task_id: taskId, selections,
         shared_memory_id: memoryMode === 'existing' ? sharedMemoryId || undefined : undefined,
       })
-      if (!setupEpoch.current.isCurrent(requestEpoch)) throw new Error(SETUP_STATUS_COPY.refresh)
+      if (!submitEpoch.current.isCurrent(requestEpoch)) return
       const proposal = prepared?.proposal
       if (!proposal || typeof proposal !== 'object') {
         const shape = prepared && typeof prepared === 'object'
@@ -995,19 +1088,41 @@ function RoleClaimPanel() {
         console.warn('[hermes-group-project-binding] prepare reply missing proposal', { roomId, shape })
         throw new Error(`提交前提案解析失败（${shape}），请刷新插件后重试`)
       }
+      submitAttempt.current = { proposal, memorySetup, acknowledged: false }
+      reportSubmission('saving', '正在保存群项目绑定；正在校验房主权限…')
       const result = await groupOwnerSubmit(roomId, {
         action: 'submit',
         request_id: submitRequestId,
         proposal,
         memory_setup: memorySetup,
       })
-      if (!setupEpoch.current.isCurrent(requestEpoch)) throw new Error(SETUP_STATUS_COPY.refresh)
-      await loadMemoryBinding(roomId)
-      setMessage(String(result))
+      if (!submitEpoch.current.isCurrent(requestEpoch)) return
+      if (result === 'project changed while approval was pending') {
+        reportSubmission('failed', '未保存：项目或角色已变化，请重新选择项目并校验后提交。')
+        return
+      }
+      if (result !== '本群项目已确认，可以正常聊天') {
+        reportSubmission('unknown', '结果待确认：服务器没有返回可识别的保存回执；正在重新读取绑定状态。')
+      } else {
+        submitAttempt.current.acknowledged = true
+        reportSubmission('saved', '已保存；服务器已确认群项目绑定，正在重新读取状态…')
+      }
+      await rereadSubmission(requestEpoch)
     } catch (error) {
-      setMessage(String(error))
+      if (!submitEpoch.current.isCurrent(requestEpoch)) return
+      if (!submitAttempt.current) reportSubmission('failed', `未提交：校验失败，${String(error)}`)
+      else if (!/timeout|timedout|network|connection|transport|pending/i.test(String(error))
+          && /owner.*(?:denied|unavailable|required)|unauthoriz|forbidden|permission denied/i.test(String(error))) {
+        reportSubmission('failed', `保存失败：${String(error)}`)
+      } else {
+        reportSubmission('unknown', `结果待确认：${String(error)}。正在重新读取绑定状态，不会自动重发。`)
+        await rereadSubmission(requestEpoch)
+      }
     } finally {
-      setBusy(false)
+      if (submitEpoch.current.isCurrent(requestEpoch)) {
+        submitActive.current = false
+        setBusy(false)
+      }
     }
   }
 
@@ -1047,7 +1162,7 @@ function RoleClaimPanel() {
 
   return h('div', { style: PANEL_STYLE },
     h('h1', null, 'Hermes 项目绑定'),
-    h('p', { style: { margin: '0 0 18px', color: '#4b5563' } }, '只绑定当前 Canonical 群。提交后由房主确认一次，后续普通群聊无需重复选择。'),
+    h('p', { style: { margin: '0 0 18px', color: '#4b5563' } }, '只绑定当前 Canonical 群。房主点击确认后直接保存，后续普通群聊无需重复选择。'),
     h('div', { style: SECTION_STYLE },
       h('h2', { style: { margin: '0 0 14px', fontSize: 17 } }, '1. 选择群'),
       h(SelectField, {
@@ -1124,7 +1239,7 @@ function RoleClaimPanel() {
           tasks.map(task => h('option', { key: task.task_id, value: task.task_id }, `${task.title || '未命名项目'} · ${task.task_id}`))
         ),
         h(Button, {
-          disabled: !teamId || setupBusy,
+          disabled: !teamId || busy || setupBusy,
           onClick: () => setTaskDraftOpen(open => !open),
         }, taskDraftOpen ? '取消新建 Task' : '新建 Task'),
         taskDraftOpen && h('div', { style: { margin: '10px 0 4px', padding: 12, borderRadius: 8, backgroundColor: '#fff', border: '1px solid #d1d5db' } },
@@ -1169,7 +1284,7 @@ function RoleClaimPanel() {
             onChange: event => setTaskForm({ ...taskForm, source_url: event.target.value }),
             style: { ...SELECT_STYLE, marginBottom: 8 },
           }),
-          h(Button, { disabled: setupBusy || !taskForm.title.trim(), onClick: createTaskDraft }, setupBusy ? '创建中…' : '创建并选择 Task'),
+          h(Button, { disabled: busy || setupBusy || !taskForm.title.trim(), onClick: createTaskDraft }, setupBusy ? '创建中…' : '创建并选择 Task'),
         ),
         setupMessage && h('div', { role: 'status', style: { marginTop: 8, fontSize: 13, color: '#4b5563' } }, setupMessage),
       ),
@@ -1179,7 +1294,7 @@ function RoleClaimPanel() {
           h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '每个 profile 必须选择一个 TaskAgent 角色；确认后会锁定到当前项目。'),
         members.map(member => h('div', { key: member.member_id, style: { display: 'block', margin: '12px 0' } },
           h('span', { style: { display: 'block', fontWeight: 600, fontSize: 14, marginBottom: 6 } }, `${member.profile} · @${member.handle}`),
-          h('select', { value: selections[member.member_id]?.task_link_id ?? '', onChange: event => setSelections({ ...selections, [member.member_id]: { task_link_id: event.target.value } }), 'aria-label': `${member.profile} 的角色`, style: { ...SELECT_STYLE, minHeight: 42 } },
+          h('select', { disabled: busy, value: selections[member.member_id]?.task_link_id ?? '', onChange: event => setSelections({ ...selections, [member.member_id]: { task_link_id: event.target.value } }), 'aria-label': `${member.profile} 的角色`, style: { ...SELECT_STYLE, minHeight: 42 } },
             h('option', { value: '' }, '选择角色'),
             options.map(option => h('option', { key: option.task_agent.id, value: option.task_agent.id }, `${option.task_agent.role_in_task || '未命名角色'} · ${option.agent.name || option.agent.agent_id}`))
           ),
@@ -1190,7 +1305,7 @@ function RoleClaimPanel() {
               ? { ...option, agent: { ...option.agent, ...agent } } : option)),
           }),
           h(Button, {
-            disabled: setupBusy || !taskId,
+            disabled: busy || setupBusy || !taskId,
             onClick: () => setAgentDraftOpen(previous => ({ ...previous, [member.member_id]: !previous[member.member_id] })),
           }, agentDraftOpen[member.member_id] ? '取消新建 Agent' : '新建 Agent'),
           agentDraftOpen[member.member_id] && h('div', { style: { marginTop: 8, padding: 12, borderRadius: 8, backgroundColor: '#fff', border: '1px solid #d1d5db' } },
@@ -1246,7 +1361,7 @@ function RoleClaimPanel() {
               h('option', { value: 'team' }, 'team'),
             ),
             h(Button, {
-              disabled: setupBusy || !(agentDrafts[member.member_id]?.name ?? '').trim(),
+              disabled: busy || setupBusy || !(agentDrafts[member.member_id]?.name ?? '').trim(),
               onClick: () => createAgentForMember(member),
             }, setupBusy ? '创建中…' : '创建并绑定 Agent'),
           )
@@ -1256,10 +1371,25 @@ function RoleClaimPanel() {
           h('div', { style: { fontSize: 13, color: '#4b5563' } }, `Team：${teamId || '未选择'} · Task：${taskId || '未选择'}`),
           h('div', { style: { fontSize: 13, color: '#4b5563' } }, `profile 角色：${selectedLinkIds.length}/${members.length}`),
           h('div', { style: { fontSize: 13, color: '#4b5563' } }, `创建远程对象：${createdObjects.length}`),
-          h('div', { style: { fontSize: 13, color: '#4b5563' } }, `写入群绑定：${rolesReady ? '等待房主确认' : '尚未就绪'}`),
+          h('div', { style: { fontSize: 13, color: '#4b5563' } }, `写入群绑定：${{
+            preparing: '校验中', saving: '保存中', saved: '已保存', matched: '当前绑定已匹配（提交回执未知）',
+            unknown: '结果待确认', failed: '未完成',
+          }[submitState] || (rolesReady ? '角色已就绪，点击确认后保存' : '尚未就绪')}`),
           createdObjects.map(item => h('div', { key: `${item.kind}-${item.id}`, style: { fontSize: 12, color: '#6b7280' } }, `${item.kind} ${item.id} · ${item.status}`)),
+          submitMessage && h('div', {
+            role: 'status', 'aria-label': '群项目绑定提交结果',
+            style: { marginTop: 10, padding: 10, whiteSpace: 'pre-wrap', borderRadius: 6,
+              backgroundColor: submitState === 'failed' ? '#fef2f2' : ['unknown', 'matched'].includes(submitState) ? '#fffbeb' : '#eff6ff' },
+          }, submitMessage),
+          submitLog.length > 0 && h('div', { style: { marginTop: 8, fontSize: 12, color: '#4b5563' } },
+            h('strong', null, '项目绑定操作记录（当前页面最近 8 条）'),
+            h('ol', { role: 'log', 'aria-label': '群项目绑定操作日志', style: { paddingLeft: 20, whiteSpace: 'pre-wrap' } },
+              submitLog.map((row, index) => h('li', { key: index }, row))),
+          ),
+          h('p', { style: { margin: '8px 0 0', fontSize: 12, color: '#6b7280' } }, '自动 L1 观察日志不记录项目绑定；绑定结果显示在这里。'),
         ),
-        h(Button, { disabled: busy || !taskId || duplicateSelection || members.some(member => !selections[member.member_id]?.task_link_id), onClick: submit }, busy ? '处理中…' : '提交并请求房主确认')
+        h(Button, { disabled: busy || setupBusy || memoryOperationBusy || submitState === 'unknown' || !rolesReady, onClick: submit }, busy ? '保存中…' : '确认并保存群项目绑定'),
+        submitAttempt.current && h(Button, { disabled: busy, onClick: refreshSubmission }, '重新读取绑定状态')
         ),
       )
     ),
@@ -1268,7 +1398,7 @@ function RoleClaimPanel() {
       h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, `已确认项目：${memoryBinding.scope?.team_id || '未知 Team'} · ${memoryBinding.scope?.task_id || '未知 Task'}`),
       h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '团队可读：当前群成员共同读取独立公共来源；Team 内其他已获授权者也可能读取。房主可选择仅管理员或全体成员写入。'),
       h(Button, {
-        disabled: memoryOperationBusy || !memoryBinding.can_manage || Boolean(sharedSource?.asset_id),
+        disabled: busy || memoryOperationBusy || !memoryBinding.can_manage || Boolean(sharedSource?.asset_id),
         onClick: () => memoryAction('initialize-shared-memory', {
           expected_scope_digest: memoryBinding.scope_digest,
         }),
@@ -1282,7 +1412,7 @@ function RoleClaimPanel() {
           : `当前生效写入权限：${effectiveSharedWriteMode === 'all_members' ? '全体成员' : '仅管理员'}`),
         h(SelectField, {
           label: '共享记忆管理员 Agent', value: writerMemberId,
-          disabled: memoryOperationBusy || !memoryBinding.can_manage,
+          disabled: busy || memoryOperationBusy || !memoryBinding.can_manage,
           onChange: event => setWriterMemberId(event.target.value),
           hint: '管理员负责查询成员提交状态。更换管理员保留公共历史，并由新管理员接手待查询记录。',
         },
@@ -1291,7 +1421,7 @@ function RoleClaimPanel() {
         ),
         h(SelectField, {
           label: '公共记忆写入权限', value: sharedWriteMode,
-          disabled: memoryOperationBusy || !memoryBinding.can_manage,
+          disabled: busy || memoryOperationBusy || !memoryBinding.can_manage,
           onChange: event => setSharedWriteMode(event.target.value),
           hint: '全体成员模式仍须配置当前群中的有效管理员。选择后保存才会生效；Agent 说明本身不授予权限。',
         },
@@ -1299,7 +1429,7 @@ function RoleClaimPanel() {
           h('option', { value: 'all_members' }, '全体成员'),
         ),
         h(Button, {
-          disabled: memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest || !members.some(member => member.member_id === writerMemberId),
+          disabled: busy || memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest || !members.some(member => member.member_id === writerMemberId),
           onClick: () => memoryAction('configure-shared-memory-admin', {
             member_id: writerMemberId,
             mode: sharedWriteMode,
@@ -1308,7 +1438,7 @@ function RoleClaimPanel() {
           }),
         }, memoryOperationBusy ? '保存中…' : '保存权限并同步 Agent 说明'),
         h(Button, {
-          disabled: memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest,
+          disabled: busy || memoryOperationBusy || !memoryBinding.can_manage || !memoryBinding.scope_digest,
           onClick: () => memoryAction('sync-shared-memory-guidance', { expected_scope_digest: memoryBinding.scope_digest }),
         }, '同步 Agent 协作说明'),
         h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, '同步只在房主点击保存或同步时执行，将通用协作说明写入已绑定 Agent 的原生提示词并尝试刷新会话。具体身份和权限以每轮插件配置为准。'),
@@ -1327,7 +1457,7 @@ function RoleClaimPanel() {
           : '公共来源：尚未创建。创建后会绑定到本项目成员；有写入权限的成员首次保存时也会自动创建。'),
         h('div', { style: { marginTop: 6, fontSize: 12, color: '#6b7280' } }, '配置保存、内容接收、长期提取和成员读取验证分别记录。来源已建立不代表内容已经可读。'),
       ),
-      h(Button, { disabled: memoryOperationBusy, onClick: () => loadMemoryBinding(roomId) }, '刷新公共记忆状态'),
+      h(Button, { disabled: busy || memoryOperationBusy, onClick: () => loadMemoryBinding(roomId) }, '刷新公共记忆状态'),
       sharedRequests.slice(0, 12).map((request, index) => {
         const consumers = request?.member_results ?? request?.members ?? request?.consumers ?? {}
         const rows = Array.isArray(consumers) ? consumers : Object.entries(consumers).map(([id, value]) => ({ member_id: id, ...(typeof value === 'object' && value ? value : { status: value === true ? 'verified' : value }) }))
@@ -1360,19 +1490,19 @@ function RoleClaimPanel() {
           binding && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `用途：${binding.purpose} · 优先级：${binding.priority} · ${binding.enabled ? '已启用' : '已停用'} · Agent：${(binding.bound_agent_ids || []).join(', ') || '无'}`),
           h('div', { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' } },
             h(Button, {
-              disabled: memoryOperationBusy || !memoryBinding.can_manage,
+              disabled: busy || memoryOperationBusy || !memoryBinding.can_manage,
               onClick: () => binding
                 ? confirmMemoryAction('解除本项目绑定', 'memory-unbind', { asset_id: asset.id })
                 : memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }),
             }, memoryOperationBusy ? '保存中…' : binding ? '解除本项目绑定' : '绑定到本项目'),
-            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('清空内容', 'memory-clear', { asset_id: asset.id }) }, '清空内容'),
-            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),
-            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('删除', 'memory-delete', { asset_id: asset.id }) }, '删除'),
+            binding && h(Button, { disabled: busy || memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('清空内容', 'memory-clear', { asset_id: asset.id }) }, '清空内容'),
+            binding && h(Button, { disabled: busy || memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),
+            binding && h(Button, { disabled: busy || memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('删除', 'memory-delete', { asset_id: asset.id }) }, '删除'),
           ),
           memoryOperationAssetId === asset.id && memoryOperationMessage && h('div', { role: 'status', style: { marginTop: 8, fontSize: 13, color: '#4b5563' } }, memoryOperationMessage),
         )
       }),
-      h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-reconcile') }, '重新核对 Agent 绑定'),
+      h(Button, { disabled: busy || memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-reconcile') }, '重新核对 Agent 绑定'),
       h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, 'L0-L3 计数会在刷新后显示于资产状态中。'),
       ),
     ),
