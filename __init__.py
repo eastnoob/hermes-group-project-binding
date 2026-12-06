@@ -24,7 +24,7 @@ try:
     from .shared_memory_runtime import current_host_context
     from .shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
     from .shared_memory_activation import activate_group_source, initialize_group_source
-    from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
+    from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction
     from .binding import preserve_shared_memory_settings
     from .memory_scope_transaction import save_scope_update, recover_scope_update
 except ImportError:
@@ -33,7 +33,7 @@ except ImportError:
     from shared_memory_runtime import current_host_context
     from shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
     from shared_memory_activation import activate_group_source, initialize_group_source
-    from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
+    from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction
     from binding import preserve_shared_memory_settings
     from memory_scope_transaction import save_scope_update, recover_scope_update
 
@@ -178,7 +178,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "asset-timestamp-0.1.17-20261206"
+BUILD_ID = "admin-turn-instruction-0.1.18-20261206"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -2192,7 +2192,10 @@ def apply_scope(request, session_id, turn_id, **_):
         turn_id=turn_id,
         **headers,
     )
-    return {"request": replace_current_turn(request, binding["source_text"]) | {"extra_headers": headers}}
+    scoped = replace_current_turn(request, binding["source_text"])
+    scoped['messages'].insert(0, {'role':'system',
+        'content':shared_memory_instruction(binding['scope'],member_id)})
+    return {"request": scoped | {"extra_headers": headers}}
 
 
 async def _shared_runtime(config, host):

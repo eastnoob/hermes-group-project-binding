@@ -11,6 +11,10 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.18 supplies the current group administrator instruction on each
+admitted request, including requests from existing group sessions. Version
+0.1.17 displays native asset update timestamps; 0.1.16 handles the host's 4 KiB
+room notes limit with a compatible compressed binding snapshot.
 Version 0.1.15 keeps the action result visible immediately after binding, shows
 per-asset project state and preserves the current asset list while it refreshes.
 Version 0.1.14 restores visible, per-asset project binding controls for existing
@@ -25,8 +29,9 @@ surface from the same commit. Restart or use the host's supported plugin reload
 after replacing the backend. Verify `group_shared_memory_save` and
 `group_shared_memory_status` are available in participating profiles; Hermes
 enables new plugin toolsets by default, unless the owner explicitly disables
-them. The toolset is named `group_shared_memory`. Start a new group session
-after reload: the host applies tool and system prompt changes to new sessions.
+them. The toolset is named `group_shared_memory`. In the audited production
+host these tools are present in existing group sessions and discoverable with
+`tool_search`; the 0.1.18 instruction needs no Tencent session cache reset.
 
 Public saves require the backend's existing Core service credential and a
 reachable read-only Bridge endpoint. Configure these outside GitHub:

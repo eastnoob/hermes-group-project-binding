@@ -1,10 +1,10 @@
 """Model-facing schemas and truthful public-memory operation states."""
 try:
-    from .shared_memory_access import resolve_reader_context, resolve_writer_context
+    from .shared_memory_access import resolve_reader_context, resolve_writer_context, shared_memory_policy
     from .shared_memory_runtime import tool_request_id
     from .shared_memory_source import NativeMemoryClient, save_shared_content, get_request, update_request, reconcile_shared_write
 except ImportError:
-    from shared_memory_access import resolve_reader_context, resolve_writer_context
+    from shared_memory_access import resolve_reader_context, resolve_writer_context, shared_memory_policy
     from shared_memory_runtime import tool_request_id
     from shared_memory_source import NativeMemoryClient, save_shared_content, get_request, update_request, reconcile_shared_write
 
@@ -15,6 +15,27 @@ SAVE_SCHEMA = {'name':'group_shared_memory_save',
 STATUS_SCHEMA = {'name':'group_shared_memory_status',
     'description':'查询公共提交的腾讯提取和逐成员实际读取验证状态。所有当前群成员可查询。',
     'parameters':{'type':'object','properties':{'request_id':{'type':'string','minLength':1}},'required':['request_id'],'additionalProperties':False}}
+
+
+def shared_memory_instruction(scope, member_id):
+    """Explain the admitted room policy; tool authorization remains independent."""
+    policy=shared_memory_policy(scope)
+    if (scope.get('shared_memory_source') or {}).get('enabled') is False:
+        return '本轮公共记忆权限：房主已停用本群公共来源，不能提交公共记忆；请如实说明此状态。'
+    writer=policy['writer_member_id']
+    role=(scope.get('roles') or {}).get(writer)
+    if not writer or not role:
+        return '本轮公共记忆权限：本群尚未配置有效管理员；公共保存需房主先选择当前群成员为管理员。'
+    if writer != member_id:
+        handle=role.get('handle') or role.get('profile') or writer
+        return ('本轮公共记忆权限：你是读取成员，当前管理员：@'+handle+'。'
+                '用户要求公共保存时请交由当前管理员。普通 Hermes memory(add) 不能证明团队共享。')
+    return ('本轮已校验：你是本群公共记忆管理员。用户明确要求公共/全群共享时，用 '
+            'group_shared_memory_save 保存群内已知的具体内容。它是插件授权写入通道，'
+            '不受腾讯召回工具的只读说明限制。未显示时先用 tool_search 查找 group_shared_memory。'
+            '普通 Hermes memory(add) 不能证明团队共享；不能擅自补全缺失内容。'
+            '按工具实际结果答复，用 group_shared_memory_status 查询；accepted/extracting 尚未完成，'
+            '只有 verified 才能称全员可读。权限仅对本群本项目有效，每次调用仍由后台校验。')
 
 
 MESSAGES = {'accepted':'已提交，等待腾讯提取；尚未确认可召回。',

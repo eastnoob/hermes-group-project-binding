@@ -6,7 +6,8 @@ from pathlib import Path
 import threading
 import unittest
 
-from binding import preserve_shared_memory_settings
+from binding import preserve_shared_memory_settings, binding_headers, replace_current_turn
+import shared_memory_tools
 
 
 def hook(name, namespace):
@@ -17,6 +18,33 @@ def hook(name, namespace):
 
 
 class SharedGlueTests(unittest.TestCase):
+    def test_request_receives_current_group_instruction_after_message_isolation(self):
+        scope={'team_id':'team','task_id':'task','roles':{'admin':{
+            'agent_id':'agent','conversation_id':'conversation','handle':'lead'}},
+            'shared_memory_policy':{'writer_member_id':'admin','policy_version':1}}
+        binding={'scope':scope,'source_text':'Save this project rule as public memory.'}
+        namespace={'SCOPES':{'session':('turn','admin',binding)},
+                   'binding_headers':binding_headers,'replace_current_turn':replace_current_turn,
+                   'shared_memory_instruction':lambda s,m:shared_memory_tools.shared_memory_instruction(s,m),
+                   'note_trace':lambda *a,**kw:None}
+        request={'messages':[{'role':'system','content':'stale role'},
+            {'role':'user','content':'private history'},{'role':'assistant','content':'old answer'},
+            {'role':'user','content':'host wrapper'},
+            {'role':'assistant','content':'','tool_calls':[{'id':'call'}]},
+            {'role':'tool','tool_call_id':'call','content':'accepted'}]}
+        apply=hook('apply_scope',namespace)
+        result=apply(request,'session','turn')['request']
+        self.assertEqual(result['messages'][0]['role'],'system')
+        self.assertIn('你是本群公共记忆管理员',result['messages'][0]['content'])
+        self.assertEqual(result['messages'][1],{'role':'user','content':binding['source_text']})
+        self.assertEqual(result['messages'][2:],request['messages'][-2:])
+        self.assertNotIn('private history',str(result['messages']))
+        self.assertNotIn('stale role',str(result['messages']))
+        self.assertEqual(result['extra_headers']['x-agent-id'],'agent')
+        repeated=apply(result,'session','turn')['request']
+        self.assertEqual(result,repeated)
+        self.assertIsNone(apply(request,'session','different-turn'))
+
     def test_new_admitted_turn_refreshes_existing_monitor_context(self):
         workers={'request':({'turn_id':'old'},contextvars.copy_context())}
         namespace={'SHARED_WORKERS_LOCK':threading.Lock(),'SHARED_WORKERS':workers,

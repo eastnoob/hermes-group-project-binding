@@ -24,6 +24,35 @@ class ToolsTests(unittest.TestCase):
         self.assertFalse(SAVE_SCHEMA['parameters']['additionalProperties'])
         self.assertEqual(set(STATUS_SCHEMA['parameters']['properties']),{'request_id'})
 
+    def test_administrator_instruction_explains_public_write_and_deferred_tools(self):
+        text=shared_memory_tools.shared_memory_instruction(self.runtime['scope'],'admin')
+        self.assertIn('你是本群公共记忆管理员',text)
+        self.assertIn('group_shared_memory_save',text)
+        self.assertIn('tool_search',text)
+        self.assertIn('group_shared_memory_status',text)
+        self.assertIn('memory',text)
+        self.assertIn('verified',text)
+        self.assertLess(len(text),800)
+
+    def test_instruction_changes_with_current_group_policy(self):
+        scope=copy.deepcopy(self.runtime['scope'])
+        scope['roles']['reader']={'profile':'reader','handle':'reader'}
+        text=shared_memory_tools.shared_memory_instruction(scope,'reader')
+        self.assertNotIn('你是本群公共记忆管理员',text)
+        self.assertIn('当前管理员：@alpha',text)
+        scope['shared_memory_policy']['writer_member_id']='reader'
+        self.assertIn('你是本群公共记忆管理员',
+            shared_memory_tools.shared_memory_instruction(scope,'reader'))
+        scope.pop('shared_memory_policy')
+        self.assertIn('尚未配置',shared_memory_tools.shared_memory_instruction(scope,'reader'))
+
+    def test_disabled_public_source_does_not_advertise_write_permission(self):
+        scope=copy.deepcopy(self.runtime['scope'])
+        scope['shared_memory_source']={'enabled':False}
+        text=shared_memory_tools.shared_memory_instruction(scope,'admin')
+        self.assertIn('已停用',text)
+        self.assertNotIn('你是本群公共记忆管理员',text)
+
     def test_nonadmin_never_reaches_backend(self):
         runtime=copy.deepcopy(self.runtime)
         runtime['scope']['shared_memory_policy']['writer_member_id']='other'

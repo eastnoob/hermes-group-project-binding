@@ -131,6 +131,42 @@ def main():
             assert result.get('error') == '当前回合没有已确认的群项目身份，请在群内新回合调用', result
             assert not socket_attempts, socket_attempts
             assert not module.SHARED_WORKERS, module.SHARED_WORKERS
+            # Exercise real host dispatch and task-local IDs with an isolated
+            # admitted room and an in-memory backend; never submit real memory.
+            writes=[]
+            monitors=[]
+            member={'member_id':'fixture-admin','profile':'probe','handle':'probe'}
+            scope={'room_id':'fixture-room','space_id':'probe','team_id':'fixture-team',
+                'task_id':'fixture-task','authority_epoch':1,
+                'roles':{'fixture-admin':dict(member,agent_id='fixture-agent',task_link_id='fixture-link')},
+                'shared_memory_policy':{'writer_member_id':'fixture-admin','policy_version':1}}
+            state={'room':{'room_id':'fixture-room','authority_epoch':1,'members':[member]}}
+            async def fixture_runtime(config,host):
+                assert host['profile'] == 'probe' and host['session_id'] == 'isolated-session'
+                runtime={**host,'state':state,'member':member,'scope':scope,'binding_confirmed':True}
+                runtime['turn_snapshot']=module.capture_turn_snapshot(state,member,scope,runtime)
+                return runtime
+            def fixture_save(config,writer,content,request_id,*,revalidate):
+                revalidate()
+                writes.append({'writer':writer['member_id'],'content':content})
+                return {'request_id':request_id,'status':'accepted'}
+            module._shared_runtime=fixture_runtime
+            module.save_shared_content=fixture_save
+            module._start_shared_monitor=lambda config,host,request_id:monitors.append(request_id)
+            guard['active']=True
+            try:
+                with scoped_session_key('agent:probe:bot_room:isolated-plugin'):
+                    accepted=json.loads(_execute_tool('group_shared_memory_save',{'content':'synthetic public rule'}, {}, ids,
+                        user_task=None,enabled_tools=['group_shared_memory_save'],skip_tool_execution_middleware=True))
+                    assert accepted['status'] == 'accepted' and accepted['visibility'] == 'team', accepted
+                    scope['shared_memory_policy']['writer_member_id']='another-member'
+                    denied=json.loads(_execute_tool('group_shared_memory_save',{'content':'synthetic denied rule'}, {}, ids,
+                        user_task=None,enabled_tools=['group_shared_memory_save'],skip_tool_execution_middleware=True))
+                    assert 'only the configured' in denied.get('error',''), denied
+            finally:
+                guard['active']=False
+            assert writes == [{'writer':'fixture-admin','content':'synthetic public rule'}], writes
+            assert len(monitors) == 1 and not socket_attempts
             print(json.dumps({
                 'host_plugin_registration': 'passed',
                 'agent_profile_rpc_registered': True,
@@ -138,6 +174,8 @@ def main():
                 'new_plugin_api_server_toolset': 'automatically_enabled',
                 'explicit_disable_and_known_unselected': 'respected',
                 'real_dispatch_missing_group_snapshot': 'denied',
+                'real_dispatch_admin_with_in_memory_backend':'accepted',
+                'real_dispatch_nonadmin_backend_calls':0,
                 'socket_connection_attempts': len(socket_attempts),
                 'external_messages_sent': 0, 'live_gateway_modified': False,
             }))

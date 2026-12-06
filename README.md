@@ -130,6 +130,13 @@ In the confirmed room, open **公共记忆管理员**, choose one current group 
 and click **保存管理员**. This role belongs to the Agent; the human room owner
 only configures it. An old binding starts without an administrator.
 
+Every admitted group request receives one short instruction derived from the
+current administrator policy. It explains the public save tool, discovery via
+`tool_search` when tools are deferred, and the difference between a public save
+and Hermes's personal `memory` tool. It applies to the current room and project;
+it does not accumulate in conversation history. Editing the native Agent's
+prompt is optional and does not grant permission. The backend checks every save.
+
 Then address that Agent in the group, for example:
 
 ```text
