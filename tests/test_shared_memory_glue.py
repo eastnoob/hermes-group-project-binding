@@ -38,7 +38,12 @@ class SharedGlueTests(unittest.TestCase):
             {'role':'assistant','content':'','tool_calls':[{'id':'call'}]},
             {'role':'tool','tool_call_id':'call','content':'accepted'}]}
         apply=hook('apply_scope',namespace)
+        trace_writes=[]
+        namespace['note_trace']=hook('note_trace',{
+            'append_json_line':lambda *a,**kw:trace_writes.append(a),
+            'HERE':Path('.'),'RUNTIME_LOG_MAX_BYTES':1024,'RUNTIME_LOG_BACKUPS':1})
         result=apply(request,'session','turn')['request']
+        self.assertEqual(trace_writes,[],'LLM middleware must not write trace files')
         self.assertEqual(result['messages'][0]['role'],'system')
         self.assertIn('你是本群公共记忆管理员',result['messages'][0]['content'])
         self.assertEqual(result['messages'][1],{'role':'user','content':binding['source_text']})

@@ -13,7 +13,7 @@
     },
     {
       "path": "__init__.py",
-      "sha256": "b761eaafbb4f84b7631fa69406f35772f1e47992da54e36e0b2196ea9d861f87"
+      "sha256": "a9ac1d53e5b4abe38cce1c9c4310206e0d0f30f84ccaced103ba4fe7dc986c14"
     },
     {
       "path": "agent_profiles.py",
@@ -29,7 +29,7 @@
     },
     {
       "path": "desktop/plugin.js",
-      "sha256": "3fd234099e37ca8e5b055360d6e8d094f3d819d87dc9104afc79a9c267e3ba28"
+      "sha256": "6fd06f7daf1f83ac21bd057190908acf4e5aba46b8303f6fb39d39478233c6ae"
     },
     {
       "path": "memory_assets.py",
@@ -73,7 +73,7 @@
     },
     {
       "path": "shared_memory_guidance.py",
-      "sha256": "e232eaaa4061df422fa132863977a5ffd9b8b2d48096d293e3cb88d27c01c3a5"
+      "sha256": "a5a6e70f4447986f575ff46a1125b1619d33111de140a97a29fe566de014ac0e"
     },
     {
       "path": "shared_memory_runtime.py",
@@ -81,11 +81,11 @@
     },
     {
       "path": "shared_memory_source.py",
-      "sha256": "50e60b10c8bc7c3cf1c3e23ec7a30b5de54484827a54a65e01f76703c423f9c1"
+      "sha256": "95a73b8bbf6eb883064de6efd95b3dfd2217b1cd689c484f28551d6206e0caff"
     },
     {
       "path": "shared_memory_tools.py",
-      "sha256": "f8c7b00912be695797710435929173cf5b57c66e9e87a923b3d6cdbd52a60a0e"
+      "sha256": "9c0b5cb28e572ac41f9873360ee89a77598c17b1d08cfd5ea52ee8385b4e49ea"
     }
   ]
 }

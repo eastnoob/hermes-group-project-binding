@@ -66,6 +66,15 @@ outside the managed block and all existing name/description fields. Malformed or
 multiple managed blocks fail closed; never guess what user text to remove.
 
 Reuse native ownership checks, per-Agent lock, profile digest and edit receipts.
+An unresolved native guidance draft is keyed by Space+Agent, not owner-click ID;
+new clicks or a second group cannot evade an uncertain edit and resubmit it.
+Rejected preflights and completed old requests discard their temporary draft;
+they must not block a later explicit owner sync. Pending or unreadable native
+receipts retain the draft until their outcome can be reconciled.
+Policy transactions release their global lock before native profile work. Each
+Agent revalidates current owner/binding read-only under its own lock; a changing
+or unavailable binding fails closed. Slow sync/cache refresh cannot hold ordinary
+turns in other groups behind the global policy lock.
 One failed/non-owned Agent does not disguise a successful policy save. Return
 per-Agent outcomes plus cache-refresh status; allow explicit retry. Do not claim
 native profile sync alone proves cached sessions have refreshed. Repeat sync of
@@ -98,6 +107,8 @@ The current administrator inherits outstanding reviews after reassignment.
 Background polling/resume and owner UI reads never acknowledge. This review means
 the administrator queried the actor and submission state, not that the content's
 meaning was read or approved; no raw content preview is copied into the receipt.
+Reconciliation query success is explicit; a swallowed native query error cannot
+count as successful administrator observation.
 
 Owner UI and tool result expose actor and review state independently of content
 readability. Show “待管理员查询确认” and “管理员已查询确认”; do not claim immediate
@@ -137,6 +148,13 @@ durability/retention semantics. No automatic receipt deletion is introduced.
 | Is storing rules in L3 more native? | It cannot guarantee current authority or visibility. Native Agent.prompt is appropriate for stable generic instructions in this deployed integration. |
 | Is zero-token overhead honest? | No. Measure and publish hint+block counts; never call this zero-cost. |
 | Does all-members write imply all members can recall immediately? | No: accepted/extracting/content_ready/verified stay distinct. |
+
+Independent whole-branch review found and repaired: cross-click unknown-write
+retries, failed reconciliation acknowledgement, no-op configuration writes,
+middleware trace I/O, global policy lock held during slow native sync, and UI
+availability/transport-timeout truthfulness. Trace recording moves to admitted
+turns. Owner transport timeout is an unknown outcome; refresh actual policy and
+report native sync uncertainty separately.
 
 ## Acceptance
 

@@ -91,7 +91,18 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(a['status'],'reconciling')
         b = reconcile_shared_write(self.config,'request',client=self.backend)
         self.assertEqual(b['status'],'accepted')
+        self.assertTrue(b['reconciliation_probe_ok'])
         self.assertEqual(len(self.backend.writes),1)
+
+    def test_failed_native_reconciliation_exposes_unsuccessful_probe(self):
+        self.backend.lose_response=True
+        save_shared_content(self.config,self.context,'Public fact','request',client=self.backend)
+        def unavailable(identity):
+            raise TimeoutError('native query unavailable')
+        self.backend.query=unavailable
+        row=reconcile_shared_write(self.config,'request',client=self.backend)
+        self.assertEqual(row['status'],'reconciling')
+        self.assertFalse(row['reconciliation_probe_ok'])
 
     def test_unknown_stays_unknown_without_blind_retry(self):
         self.backend.lose_response = True

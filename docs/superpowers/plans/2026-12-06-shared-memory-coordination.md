@@ -1,6 +1,6 @@
 # Shared Memory Coordination Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Configurable shared writers, native generic guidance and durable administrator awareness with bounded runtime cost.
 
@@ -39,10 +39,10 @@
 - Produces: `shared_memory_policy(scope) -> dict` retains optional `mode`; `configure_shared_memory_admin(config, owner_context, member_id, expected_scope_digest, *, mode=None) -> dict`.
 - Effective mode uses `policy.get('mode', 'admin_only')`; all-members still requires a current valid admin.
 
-- [ ] Write tests: a current non-admin succeeds only in `all_members`; missing/admin-only denies; unknown mode rejects; removed admin denies every writer; mode/admin changes increment version once; identical/legacy unchanged config retains digest.
-- [ ] Run `python -m unittest discover -s tests -p test_shared_memory_access.py -v`; Expected: new cases FAIL against baseline.
-- [ ] Implement optional mode normalization and owner mutation; enforce admin validity and version snapshot for both modes; adjust save schema description.
-- [ ] Run access/tools tests; Expected: PASS. Commit `feat: configure shared memory writer modes`.
+- [x] Write tests: a current non-admin succeeds only in `all_members`; missing/admin-only denies; unknown mode rejects; removed admin denies every writer; mode/admin changes increment version once; identical/legacy unchanged config retains digest.
+- [x] Run `python -m unittest discover -s tests -p test_shared_memory_access.py -v`; Expected: new cases FAIL against baseline.
+- [x] Implement optional mode normalization and owner mutation; enforce admin validity and version snapshot for both modes; adjust save schema description.
+- [x] Run access/tools tests; Expected: PASS. Commit `feat: configure shared memory writer modes`.
 
 ### Task 2: Native managed guidance
 
@@ -50,13 +50,13 @@
 
 **Interfaces:**
 - Consumes: existing `agent_profiles.read_profile/save_profile/refresh_profile_sessions` and `agent_profile_lock`.
-- Produces: `sync_group_guidance(config, room, scope, request_id, bindings_dir) -> dict` with `status: complete|partial`, `agents: {agent_id: {status: saved|unchanged|failed, refresh?: dict, error_code?: str}}`.
+- Produces: `sync_group_guidance(config, room, scope, request_id, bindings_dir, *, revalidate=None) -> dict` with `status: complete|partial`, `agents: {agent_id: {status: saved|unchanged|failed, refresh?: dict, error_code?: str}}`.
 - Produces generic `MANAGED_GUIDANCE` and `managed_prompt(prompt: str) -> str`; marker version1, no dynamic policy input.
 
-- [ ] Write behavioral tests preserving existing name/description/prompt; idempotent replacement; malformed/multiple marker refusal; bound duplicate Agent dedup; native non-owner failure; cache refresh failure remains partial; unchanged block skips native write; timeout receipt reconciliation uses existing save routine.
-- [ ] Run guidance tests; Expected: FAIL before module implementation.
-- [ ] Implement profile synchronization under existing locks/receipts with generic bounded block. Distinct per-Agent request IDs derived from owner request ID; never embed current policy.
-- [ ] Run guidance and profile tests; Expected: PASS. Commit `feat: synchronize native shared memory guidance`.
+- [x] Write behavioral tests preserving existing name/description/prompt; idempotent replacement; malformed/multiple marker refusal; bound duplicate Agent dedup; native non-owner failure; cache refresh failure remains partial; unchanged block skips native write; timeout receipt reconciliation uses existing save routine.
+- [x] Run guidance tests; Expected: FAIL before module implementation.
+- [x] Implement profile synchronization under existing locks/receipts with generic bounded block. Distinct per-Agent request IDs derived from owner request ID; never embed current policy.
+- [x] Run guidance and profile tests; Expected: PASS. Commit `feat: synchronize native shared memory guidance`.
 
 ### Task 3: Durable administrator review and bounded runtime hints
 
@@ -69,10 +69,10 @@
 - `shared_request_status` acknowledges a pending receipt only after successful current-admin status lookup; ordinary reader queries never acknowledge.
 - Admission reuses `_resume_shared_requests` loaded rows and attaches review hints to the admitted binding. Middleware remains I/O-free.
 
-- [ ] Write source/tools/glue tests for persistent pending rows, real current-admin status acknowledgement, read failure leaving pending, reassignment and no cross-room leakage, disabled/admin-only/all-members hints, bounded JSON-encoded identifiers and repeated middleware application.
-- [ ] Run affected tests; Expected: new cases FAIL.
-- [ ] Add audit fields before native submission, independently expose review state; compute pending list from existing admission row scan; construct bounded current identity/tool hint; preserve existing verified group notices.
-- [ ] Measure tokenizer counts (development-only environment) and warm p50/p95 for 10,000 calls; assert byte caps and I/O-free middleware. Run affected tests; Expected: PASS and measured p95 under1ms. Commit `feat: track administrator review of member saves`.
+- [x] Write source/tools/glue tests for persistent pending rows, real current-admin status acknowledgement, read failure leaving pending, reassignment and no cross-room leakage, disabled/admin-only/all-members hints, bounded JSON-encoded identifiers and repeated middleware application.
+- [x] Run affected tests; Expected: new cases FAIL.
+- [x] Add audit fields before native submission, independently expose review state; compute pending list from existing admission row scan; construct bounded current identity/tool hint; preserve existing verified group notices.
+- [x] Measure tokenizer counts (development-only environment) and warm p50/p95 for 10,000 calls; assert byte caps and I/O-free middleware. Run affected tests; Expected: PASS and measured p95 under1ms. Commit `feat: track administrator review of member saves`.
 
 ### Task 4: Owner RPC, UI, release and verification
 
@@ -84,11 +84,11 @@
 - New owner action `sync-shared-memory-guidance` checks existing owner/binding/digest gates; returns guidance result without altering policy.
 - Save policy before optional sync; return separate `guidance_sync` including partial outcomes. UI reflects saved effective mode, pending reviews and partial refresh truthfully.
 
-- [ ] Write RPC/UI tests for atomic owner payload, legacy flag omission, bad flag validation before policy side effect, native sync failure after successful policy save, retry digest guard, confirmed mode display, pending/reviewed receipt display.
-- [ ] Run affected suites; Expected: new cases FAIL.
-- [ ] Implement owner orchestration and mode UI plus separate sync retry. Update copy and documentation; bump release to0.1.19 and rebuild manifest from exact bytes.
-- [ ] Run full Python/UI suites, Node syntax, git diff check, real-host synthetic dispatch and proxy fixtures. Expected: all PASS, no external memory/group writes.
-- [ ] Commit `feat: expose shared memory coordination controls`; independent whole-branch review against spec, fix important defects with RED/GREEN tests.
+- [x] Write RPC/UI tests for atomic owner payload, legacy flag omission, bad flag validation before policy side effect, native sync failure after successful policy save, retry digest guard, confirmed mode display, pending/reviewed receipt display.
+- [x] Run affected suites; Expected: new cases FAIL.
+- [x] Implement owner orchestration and mode UI plus separate sync retry. Native synchronization runs after releasing the global policy lock, revalidates current owner/binding per Agent, and reconciles cross-click uncertain drafts. Skip identical scope writes. Update copy and documentation; bump release to0.1.19 and rebuild manifest from exact bytes.
+- [x] Run full Python/UI suites, Node syntax, git diff check, real-host synthetic dispatch and proxy fixtures. Expected: all PASS, no external memory/group writes.
+- [x] Commit `feat: expose shared memory coordination controls`; independent whole-branch review against spec, fix important defects with RED/GREEN tests.
 - [ ] Push current dedicated feature branch, deploy immutable SHA with existing official CLI and backups while profiles idle. Verify manifest hashes, external config/binding preservation, production mode unchanged, and configured-profile load traces. Record evidence and commit docs.
 
 ## Plan self-review

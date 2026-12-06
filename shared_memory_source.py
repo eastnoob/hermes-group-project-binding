@@ -366,9 +366,13 @@ def reconcile_shared_write(config, request_id, *, client=None):
         row = state['requests'].get(request_id)
         if not row:
             raise ValueError('shared memory request was not found')
+        probe_ok=False
         if row['status'] == 'reconciling':
             try:
                 messages = client.query(row['identity'])
+                if not isinstance(messages,list):
+                    raise ValueError('native reconciliation response is invalid')
+                probe_ok=True
                 matches = [m for m in messages if m.get('role') == 'user' and _hash(m.get('content','')) == row['content_digest']]
                 if len(messages) == len(matches) == 1 and matches[0].get('id'):
                     row.update(status='accepted', accepted_ids=[matches[0]['id']])
@@ -376,7 +380,7 @@ def reconcile_shared_write(config, request_id, *, client=None):
             except Exception:
                 pass
             _write(config, state)
-        return dict(row)
+        return dict(row,reconciliation_probe_ok=probe_ok)
 
 
 def get_request(config, request_id):

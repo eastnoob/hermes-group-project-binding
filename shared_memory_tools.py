@@ -109,9 +109,10 @@ def shared_request_status(config, runtime, request_id, *, read=get_request, prob
     identity=row['identity']
     if row['room_id'] != reader['room_id'] or row.get('space_id') != reader['space_id'] or any(identity[k] != reader[k] for k in ('team_id','task_id')):
         raise ValueError('shared memory request belongs to a different group or project')
+    observed=True
     if row['status'] == 'reconciling':
         row=reconcile_shared_write(config,request_id)
-    observed=True
+        observed=row.get('reconciliation_probe_ok') is True
     if row['status'] in {'accepted','extracting','content_ready','verified'}:
         try:
             ids = row.get('record_ids') or (probe or NativeMemoryClient(config).extraction)(row)

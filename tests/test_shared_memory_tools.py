@@ -1,6 +1,7 @@
 import copy
 import tempfile
 import unittest
+from unittest.mock import patch
 import shared_memory_tools
 from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status
 from shared_memory_access import capture_turn_snapshot
@@ -135,6 +136,15 @@ class ToolsTests(unittest.TestCase):
         result=shared_request_status(self.config,self.runtime,'r',read=lambda *a:row,
             probe=lambda r:[],write=lambda *a,**kw:dict(row,**kw))
         self.assertEqual(result['admin_review'], 'pending')
+
+    def test_failed_reconciliation_probe_cannot_acknowledge_admin_review(self):
+        row={'request_id':'r','room_id':'room','space_id':'space',
+            'identity':{'team_id':'team','task_id':'task'},'status':'reconciling',
+            'admin_review':'pending','reconciliation_probe_ok':False}
+        with patch.object(shared_memory_tools,'reconcile_shared_write',return_value=row):
+            value=shared_request_status(self.config,self.runtime,'r',read=lambda *a:row,
+                write=lambda *a,**kw:dict(row,**kw),acknowledge_review=True)
+        self.assertEqual(value['admin_review'],'pending')
 
     def test_review_hints_are_oldest_first_scoped_bounded_and_admin_only(self):
         scope=self.runtime['scope']

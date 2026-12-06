@@ -722,7 +722,8 @@ async def _memory_management_command(config, room_id, action, payload, session_i
             if action == 'configure-shared-memory-admin':
                 updated = configure_shared_memory_admin(config, {'owner_verified':True,'state':state,'scope':scope},
                     payload.get('member_id'), payload.get('expected_scope_digest'),mode=payload.get('mode'))
-                await _save_memory_scope(owner,config,state,record,updated,owner_subject,request_id,session_id or None)
+                if updated != scope:
+                    await _save_memory_scope(owner,config,state,record,updated,owner_subject,request_id,session_id or None)
             else:
                 if payload.get('expected_scope_digest') != proposal_digest(scope):
                     raise ValueError('shared memory scope changed; refresh before synchronizing Agent guidance')
@@ -730,12 +731,7 @@ async def _memory_management_command(config, room_id, action, payload, session_i
                 sync_guidance=True
             response={'scope':updated,'request_id':request_id,'scope_digest':proposal_digest(updated)}
             if sync_guidance:
-                try:
-                    response['guidance_sync']=sync_group_guidance(config,state['room'],updated,request_id,state_dir(config))
-                except Exception:
-                    # The permission transaction is already committed. Profile/cache
-                    # failures must not make the UI claim policy saving failed.
-                    response['guidance_sync']={'status':'partial','agents':{},'error_code':'native_guidance_sync_failed'}
+                response['_guidance_pending']={'room':state['room']}
             return response
         asset_ids = shared_memory_binding_ids(scope, enabled_only=False)
         operation_log = load_operation_log(config, room_id)
@@ -947,10 +943,8 @@ def group_binding_command(raw_args, session_id="", source=None, **_):
         }, ensure_ascii=False)
     if action in MEMORY_MANAGEMENT_ACTIONS:
         with shared_policy_lock(config):
-            return json.dumps(
-                asyncio.run(_memory_management_command(config, room_id, action, payload, session_id)),
-                ensure_ascii=False,
-            )
+            response=asyncio.run(_memory_management_command(config, room_id, action, payload, session_id))
+        return json.dumps(_finish_memory_guidance(config,room_id,payload,response,session_id),ensure_ascii=False)
     if action == "catalog":
         state = asyncio.run(dynamic_room_state(config, room_id))
         return json.dumps({"room": state["room"], "catalog": dynamic_catalog(config)}, ensure_ascii=False)
@@ -1910,6 +1904,37 @@ def group_binding_agent_rpc(params, *, session_id=None, **_):
     return result
 
 
+async def _current_guidance_room(config,room_id,scope,session_id,owner_subject):
+    """Read fresh authority without holding a global lock during native I/O.
+
+    A concurrent binding transaction is rejected as unavailable; reconciliation
+    belongs to the normal locked owner path, never this read-only check.
+    """
+    async with attached(Path(config['ownerHome'])) as owner:
+        state=await owner.rpc('groups.state',room_id=room_id,_timeout=6)
+    if owner_subject:
+        _verify_owner_rpc_context(state,room_id,session_id,owner_subject)
+    else:
+        require_current_room_owner(state,session_id)
+    record=_memory_record(config,state,room_id)
+    current=_fresh_bound_scope(config,state,record)
+    if current != record['scope'] or proposal_digest(current) != proposal_digest(scope):
+        raise ValueError('project authority changed before Agent guidance synchronization')
+    return state['room']
+
+
+def _finish_memory_guidance(config,room_id,payload,response,session_id,owner_subject=''):
+    pending=response.pop('_guidance_pending',None)
+    if pending is not None:
+        try:
+            response['guidance_sync']=sync_group_guidance(config,pending['room'],response['scope'],
+                payload['request_id'],state_dir(config),revalidate=lambda:asyncio.run(
+                    _current_guidance_room(config,room_id,response['scope'],session_id,owner_subject)))
+        except Exception:
+            response['guidance_sync']={'status':'partial','agents':{},'error_code':'native_guidance_sync_failed'}
+    return response
+
+
 def group_binding_memory_rpc(params, *, session_id=None, **_):
     """Read or mutate project memory through the host owner gate."""
     if not isinstance(session_id, str) or not session_id.strip():
@@ -1940,9 +1965,10 @@ def group_binding_memory_rpc(params, *, session_id=None, **_):
     if action not in MEMORY_MANAGEMENT_ACTIONS:
         raise ValueError("unknown memory management action")
     with shared_policy_lock(config):
-        return asyncio.run(_memory_management_command(
+        response=asyncio.run(_memory_management_command(
             config, room_id, action, payload, session_id=session_id, owner_subject=owner_subject,
         ))
+    return _finish_memory_guidance(config,room_id,payload,response,session_id,owner_subject)
 
 
 def approval_answer(pattern_key="", choice="", **_):
@@ -2147,6 +2173,9 @@ def confirm_or_route(session_id, turn_id, user_message=None, **_):
                 return None
             scope = _binding_for_turn(config, state, member, source, events)
             SCOPES[session_id] = (turn_id, member["member_id"], scope)
+            note_trace('headers',room=scope['scope'].get('room_id'),project=scope.get('project'),
+                task=scope['scope'].get('task_id'),member=member['member_id'],turn_id=turn_id,
+                **binding_headers(scope,member['member_id']))
             from gateway.session_context import bound_session_key
             profile = session_key_profile(bound_session_key())
             snapshot_key = (profile, session_id, turn_id)
@@ -2206,15 +2235,6 @@ def apply_scope(request, session_id, turn_id, **_):
     _, member_id, binding = active
     headers = dict(request.get("extra_headers") or {})
     headers.update(binding_headers(binding, member_id))
-    note_trace(
-        "headers",
-        room=binding["scope"].get("room_id"),
-        project=binding.get("project"),
-        task=binding["scope"].get("task_id"),
-        member=member_id,
-        turn_id=turn_id,
-        **headers,
-    )
     scoped = replace_current_turn(request, binding["source_text"])
     scoped['messages'].insert(0, {'role':'system',
         'content':shared_memory_instruction(binding['scope'],member_id,binding.get('admin_reviews',()))})

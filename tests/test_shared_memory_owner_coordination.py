@@ -1,7 +1,7 @@
 """Owner orchestration tested at the actual async command boundary."""
 import ast
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager,contextmanager
 from copy import deepcopy
 from pathlib import Path
 import unittest
@@ -20,6 +20,7 @@ class OwnerCoordinationTests(unittest.TestCase):
         self.writes=[]
         self.sync_calls=[]
         self.fail_sync=False
+        self.policy_locked=False
         @asynccontextmanager
         async def attached(path):
             yield self
@@ -27,12 +28,16 @@ class OwnerCoordinationTests(unittest.TestCase):
             return state
         async def save(owner,config,state,record,updated,*args):
             self.writes.append(deepcopy(updated))
-        def sync(config,room,scope,request,directory):
+            self.scope=deepcopy(updated)
+        def sync(config,room,scope,request,directory,**kwargs):
+            self.assertFalse(self.policy_locked,'native I/O must not hold the global policy lock')
+            if kwargs.get('revalidate'):
+                kwargs['revalidate']()
             self.sync_calls.append(deepcopy(scope))
             if self.fail_sync:
                 raise TimeoutError('unavailable')
             return {'status':'complete','agents':{'agent':{'status':'saved','refresh':{'status':'no_sessions'}}}}
-        self.namespace={'Path':Path,'attached':attached,'recover_scope_update':recover,
+        self.namespace={'Path':Path,'asyncio':asyncio,'attached':attached,'recover_scope_update':recover,
             'state_dir':lambda c:Path('.'),'sync_shared_memory_bindings':lambda *a:None,
             '_verify_owner_rpc_context':lambda *a:'verified-owner',
             'require_current_room_owner':lambda *a:(_ for _ in ()).throw(ValueError('owner required')),
@@ -42,8 +47,9 @@ class OwnerCoordinationTests(unittest.TestCase):
             'configure_shared_memory_admin':configure_shared_memory_admin,'proposal_digest':proposal_digest,
             '_save_memory_scope':save,'sync_group_guidance':sync}
         source=ast.parse((Path(__file__).resolve().parents[1]/'__init__.py').read_text(encoding='utf-8'))
-        node=next(n for n in source.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='_memory_management_command')
-        exec(compile(ast.Module(body=[node],type_ignores=[]),'__init__.py','exec'),self.namespace)
+        names={'_memory_management_command','_finish_memory_guidance','_current_guidance_room','group_binding_memory_rpc'}
+        nodes=[n for n in source.body if isinstance(n,(ast.AsyncFunctionDef,ast.FunctionDef)) and n.name in names]
+        exec(compile(ast.Module(body=nodes,type_ignores=[]),'__init__.py','exec'),self.namespace)
 
     async def rpc(self,method,**kwargs):
         self.assertEqual(method,'groups.state')
@@ -51,8 +57,11 @@ class OwnerCoordinationTests(unittest.TestCase):
 
     def call(self,action='configure-shared-memory-admin',**kwargs):
         payload={'member_id':'a','expected_scope_digest':proposal_digest(self.scope),'request_id':'owner-request',**kwargs}
-        return asyncio.run(self.namespace['_memory_management_command'](
-            {'ownerHome':'.','spaceId':'space'},'room',action,payload,'session','owner'))
+        config={'ownerHome':'.','spaceId':'space'}
+        response=asyncio.run(self.namespace['_memory_management_command'](config,'room',action,payload,'session','owner'))
+        if '_finish_memory_guidance' in self.namespace:
+            response=self.namespace['_finish_memory_guidance'](config,'room',payload,response,'session','owner')
+        return response
 
     def test_policy_is_saved_before_optional_native_sync(self):
         value=self.call(mode='all_members',sync_agent_guidance=True)
@@ -66,6 +75,7 @@ class OwnerCoordinationTests(unittest.TestCase):
         value=self.call()
         self.assertEqual(value['scope']['shared_memory_policy']['mode'],'all_members')
         self.assertEqual(self.sync_calls,[])
+        self.assertEqual(self.writes,[],'unchanged policy must not rewrite group notes')
 
     def test_invalid_sync_flag_or_mode_rejected_before_policy_side_effect(self):
         for kwargs in ({'sync_agent_guidance':'yes'},{'sync_agent_guidance':1},{'mode':None},{'mode':'anyone'}):
@@ -87,4 +97,22 @@ class OwnerCoordinationTests(unittest.TestCase):
         self.assertEqual(self.writes,[])
         with self.assertRaisesRegex(ValueError,'changed'):
             self.call('sync-shared-memory-guidance',expected_scope_digest='old')
+        self.assertEqual(len(self.sync_calls),1)
+
+    def test_real_owner_rpc_releases_policy_lock_before_native_guidance_io(self):
+        @contextmanager
+        def policy_lock(config):
+            self.policy_locked=True
+            try:
+                yield
+            finally:
+                self.policy_locked=False
+        import json
+        self.namespace.update(json=json,settings=lambda:{'ownerHome':'.','spaceId':'space'},
+            _command_payload=json.loads,_host_owner_subject=lambda:'owner',
+            shared_policy_lock=policy_lock,MEMORY_MANAGEMENT_ACTIONS={'configure-shared-memory-admin'})
+        response=self.namespace['group_binding_memory_rpc']({'room_id':'room',
+            'action':'configure-shared-memory-admin','request_id':'click','member_id':'a',
+            'expected_scope_digest':proposal_digest(self.scope),'sync_agent_guidance':True},session_id='session')
+        self.assertEqual(response['guidance_sync']['status'],'complete')
         self.assertEqual(len(self.sync_calls),1)

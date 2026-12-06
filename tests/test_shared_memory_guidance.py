@@ -286,6 +286,25 @@ class GuidanceSyncTests(unittest.TestCase):
         self.assertEqual(json.loads(receipts[0].read_text())['status'], 'complete')
         self.assertEqual(self.updates, [])
 
+    def test_new_owner_request_id_cannot_blindly_retry_unknown_native_update(self):
+        self.only_a()
+        attempts=[]
+        def lost(config,agent_id,fields):
+            attempts.append(deepcopy(fields))
+            raise core_metadata.MetadataError('timeout before visible outcome')
+        with patch.object(agent_profiles,'update_agent',lost):
+            self.assertEqual(self.sync('first-owner-click')['status'],'partial')
+            self.assertEqual(self.sync('new-owner-click')['status'],'partial')
+        self.assertEqual(len(attempts),1)
+
+    def test_fresh_owner_scope_is_revalidated_before_agent_native_io(self):
+        def stale():
+            raise ValueError('scope changed')
+        result=self.guidance.sync_group_guidance(self.config,self.room,self.scope,
+            'owner-request',self.bindings,revalidate=stale)
+        self.assertEqual(result['status'],'partial')
+        self.assertEqual(self.updates,[])
+
     def test_replayed_request_cannot_restore_guidance_over_a_later_user_edit(self):
         self.only_a()
         self.sync()
@@ -295,6 +314,18 @@ class GuidanceSyncTests(unittest.TestCase):
         self.assertEqual(second['agents']['agent-a']['status'], 'failed')
         self.assertEqual(self.agents['agent-a']['prompt'], 'A later user edit')
         self.assertEqual(len(self.updates), 1)
+
+    def test_rejected_old_request_does_not_block_a_fresh_explicit_sync(self):
+        self.only_a()
+        self.assertEqual(self.sync()['status'], 'complete')
+        self.agents['agent-a']['prompt'] = 'A later user edit'
+        self.assertEqual(self.sync()['status'], 'partial')
+        self.assertEqual(self.agents['agent-a']['prompt'], 'A later user edit')
+        result = self.sync('fresh-owner-request')
+        self.assertEqual(result['status'], 'complete')
+        self.assertEqual(result['agents']['agent-a']['status'], 'saved')
+        self.assertTrue(self.agents['agent-a']['prompt'].startswith('A later user edit'))
+        self.assertEqual(len(self.updates), 2)
 
     def test_native_change_between_read_and_save_is_not_overwritten(self):
         self.only_a()

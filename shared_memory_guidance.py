@@ -59,10 +59,12 @@ def _write_draft(path, payload):
             os.unlink(temporary)
 
 
-def _sync_agent(config, room, payload, agent_id, bindings_dir):
+def _sync_agent(config, room, payload, agent_id, bindings_dir, revalidate=None):
     # The lock includes the first read and refresh, so another plugin profile
     # editor cannot overtake a slow cache refresh with a later write.
     with agent_profile_lock(config, agent_id):
+        if revalidate is not None:
+            room=revalidate()
         current = read_profile(config, room, payload)
         if current['agent']['agent_id'] != agent_id:
             return {'status': 'failed', 'error_code': 'agent_binding_changed'}
@@ -75,11 +77,13 @@ def _sync_agent(config, room, payload, agent_id, bindings_dir):
             # profile as an incidental effect of adding its generic block.
             return {'status': 'failed', 'error_code': 'native_name_requires_normalization'}
         receipts = Path(bindings_dir) / 'agent-edits'
-        draft_path = receipts / 'guidance-drafts' / (_digest([agent_id, payload['request_id']]) + '.json')
+        # One unresolved edit per native Agent, across owner clicks and groups.
+        # A new UI request ID must not evade an uncertain earlier write receipt.
+        draft_path = receipts / 'guidance-drafts' / (_digest([config['spaceId'],agent_id]) + '.json')
         if draft_path.exists():
             draft = json.loads(draft_path.read_text(encoding='utf-8'))
-            if any(draft.get(key) != value for key, value in payload.items()):
-                return {'status': 'failed', 'error_code': 'guidance_request_conflict'}
+            if any(draft.get(key) != value for key, value in payload.items() if key != 'request_id'):
+                return {'status': 'failed', 'error_code': 'guidance_reconciliation_required'}
         elif unchanged:
             draft = None
         else:
@@ -88,19 +92,31 @@ def _sync_agent(config, room, payload, agent_id, bindings_dir):
             draft['fields']['prompt'] = prompt
             _write_draft(draft_path, draft)
         if draft is not None:
-            saved = save_profile(config, room, draft, receipts)
+            try:
+                saved = save_profile(config, room, draft, receipts)
+            except Exception:
+                # A rejected preflight or completed old request has no unknown
+                # new write. Do not let it block the next explicit owner sync.
+                # Unreadable/pending receipts retain their reconciliation draft.
+                try:
+                    receipt = receipts / (_digest([agent_id, draft['request_id']]) + '.json')
+                    if not receipt.exists() or json.loads(receipt.read_text(encoding='utf-8')).get('status') == 'complete':
+                        draft_path.unlink(missing_ok=True)
+                except (OSError, ValueError):
+                    pass
+                raise
+            try:
+                # save_profile returns only after resolving its native receipt.
+                # A completed superseded request must also release this draft.
+                draft_path.unlink(missing_ok=True)
+            except OSError:
+                pass
             if saved.get('save_status') != 'saved' and not unchanged:
                 return {'status': 'failed', 'error_code': 'guidance_request_superseded'}
             # A receipt may reconcile a late update. It must still contain the
             # current managed block before we report success or refresh it.
             if managed_prompt(saved['agent']['prompt']) != saved['agent']['prompt']:
                 return {'status': 'failed', 'error_code': 'guidance_request_superseded'}
-            try:
-                # Keep full user text only while an edit needs reconciliation;
-                # the existing digest-only native receipt survives completion.
-                draft_path.unlink()
-            except OSError:
-                pass
         outcome = {'status': 'unchanged' if unchanged else 'saved'}
         try:
             outcome['refresh'] = refresh_profile_sessions(config, agent_id, bindings_dir)
@@ -110,7 +126,7 @@ def _sync_agent(config, room, payload, agent_id, bindings_dir):
         return outcome
 
 
-def sync_group_guidance(config, room, scope, request_id, bindings_dir) -> dict:
+def sync_group_guidance(config, room, scope, request_id, bindings_dir, *, revalidate=None) -> dict:
     """Sync each distinct bound Agent; the caller verifies owner/scope authority."""
     if not isinstance(request_id, str) or not request_id.strip():
         raise ValueError('trusted guidance request ID is required')
@@ -132,7 +148,7 @@ def sync_group_guidance(config, room, scope, request_id, bindings_dir) -> dict:
         payload = {key: scope.get(key) for key in ('room_id', 'team_id', 'task_id')}
         payload.update(member_id=member_id, task_link_id=role.get('task_link_id'), request_id=native_request)
         try:
-            agents[agent_id] = _sync_agent(config, room, payload, agent_id, bindings_dir)
+            agents[agent_id] = _sync_agent(config, room, payload, agent_id, bindings_dir,revalidate)
         except Exception:
             # Profile failures are independent and never disguise other saves.
             agents[agent_id] = {'status': 'failed', 'error_code': 'native_guidance_sync_failed'}

@@ -508,6 +508,124 @@ test('shared permission and native guidance controls stay closed for a viewer', 
   assert.deepEqual(panel.memoryCalls, [])
 })
 
+test('all-members mode stays configured while a removed administrator makes writing unavailable', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding({ writer_member_id: 'removed-member', policy_version: 3, mode: 'all_members' }),
+  })
+
+  assert.match(panel.visibleText(), /已配置写入模式：全体成员/)
+  assert.match(panel.visibleText(), /当前写入状态：暂不可用.*管理员已不在当前群/)
+  assert.doesNotMatch(panel.visibleText(), /当前生效写入权限：全体成员|全体成员可按当前群权限调用保存工具|当前已绑定成员可调用/)
+  await panel.change('共享记忆管理员 Agent', member.member_id)
+  assert.equal(panel.button(saveSharedPermissionsLabel).props.disabled, false)
+  assert.deepEqual(panel.memoryCalls, [])
+})
+
+test('a disabled public source makes configured all-members writing unavailable without locking owner configuration', async t => {
+  const binding = sharedBinding({ writer_member_id: member.member_id, policy_version: 3, mode: 'all_members' })
+  binding.scope.shared_memory_source = { asset_id: 'public-source', enabled: false }
+  const panel = await openPanel(t, () => wrap(profile()), { memoryBinding: binding })
+
+  assert.match(panel.visibleText(), /已配置写入模式：全体成员/)
+  assert.match(panel.visibleText(), /当前写入状态：暂不可用.*公共记忆来源已停用/)
+  assert.doesNotMatch(panel.visibleText(), /当前生效写入权限：全体成员|全体成员可按当前群权限调用保存工具|当前已绑定成员可调用/)
+  assert.equal(panel.byLabel(sharedPermissionLabel).props.disabled, false)
+  assert.equal(panel.button(saveSharedPermissionsLabel).props.disabled, false)
+  assert.deepEqual(panel.memoryCalls, [])
+})
+
+test('a lost save response reloads committed permissions and leaves native guidance outcome unknown until explicit retry', async t => {
+  let committed = false
+  const savedBinding = sharedBinding({ writer_member_id: member.member_id, policy_version: 2, mode: 'all_members' }, { scope_digest: 'scope-committed' })
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    onMemoryAction: async params => {
+      if (params.action === 'configure-shared-memory-admin') {
+        committed = true
+        throw new Error('RPC request timed out after 60000ms')
+      }
+      return { response: { guidance_sync: { status: 'complete', agents: {
+        [firstAgent]: { status: 'unchanged', refresh: { status: 'no_sessions' } },
+      } } } }
+    },
+    onMemoryBindingQuery: async binding => committed ? savedBinding : binding,
+  })
+
+  await panel.change(sharedPermissionLabel, 'all_members')
+  await panel.click(saveSharedPermissionsLabel)
+  assert.equal(panel.byLabel(sharedPermissionLabel).props.value, 'all_members')
+  assert.match(panel.visibleText(), /已配置写入模式：全体成员/)
+  assert.match(panel.status(), /操作结果待确认.*重新读取已确认配置已保存.*Agent 协作说明.*结果未知/)
+  assert.doesNotMatch(panel.status(), /操作失败|同步已完成/)
+  assert.equal(panel.memoryCalls.length, 1)
+  await panel.click(syncSharedGuidanceLabel)
+  assert.equal(panel.memoryCalls[1].expected_scope_digest, 'scope-committed')
+  assert.match(panel.status(), /Agent 协作说明同步已完成/)
+})
+
+test('a lost save response with an unavailable reload preserves the last readable scope and reports an unknown outcome', async t => {
+  let responseLost = false
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    onMemoryAction: async () => {
+      responseLost = true
+      throw new Error('transport connection closed')
+    },
+    onMemoryBindingQuery: async binding => {
+      if (responseLost) throw new Error('network is unavailable')
+      return binding
+    },
+  })
+
+  await panel.change(sharedPermissionLabel, 'all_members')
+  await panel.click(saveSharedPermissionsLabel)
+  assert.match(panel.visibleText(), /已配置写入模式：仅管理员/)
+  assert.match(panel.status(), /操作结果待确认.*无法重新读取当前配置.*上次读取.*Agent 协作说明.*结果未知/)
+  assert.doesNotMatch(panel.status(), /配置已保存|操作失败|同步已完成/)
+  assert.equal(panel.memoryCalls.length, 1)
+})
+
+test('a timeout cannot confirm the requested policy save when reloaded administrator differs', async t => {
+  let responseLost = false
+  const observedBinding = sharedBinding({ writer_member_id: 'another-administrator', policy_version: 3, mode: 'all_members' }, { scope_digest: 'scope-observed' })
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    onMemoryAction: async () => {
+      responseLost = true
+      throw Object.assign(new Error('RPC request timeout'), { code: 'ETIMEDOUT' })
+    },
+    onMemoryBindingQuery: async binding => responseLost ? observedBinding : binding,
+  })
+
+  await panel.change(sharedPermissionLabel, 'all_members')
+  await panel.click(saveSharedPermissionsLabel)
+  assert.match(panel.visibleText(), /已配置写入模式：全体成员/)
+  assert.match(panel.status(), /操作结果待确认.*重新读取的配置与本次请求不一致/)
+  assert.doesNotMatch(panel.status(), /配置已保存|操作失败/)
+})
+
+test('a typed backend rejection stays a failed configuration instead of implying an uncertain commit', async t => {
+  let queriesAfterRejection = 0
+  let rejected = false
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    onMemoryAction: async () => {
+      rejected = true
+      throw Object.assign(new Error('Plugin command error: scope digest changed'), { code: 'scope_conflict' })
+    },
+    onMemoryBindingQuery: async binding => {
+      if (rejected) queriesAfterRejection += 1
+      return binding
+    },
+  })
+
+  await panel.change(sharedPermissionLabel, 'all_members')
+  await panel.click(saveSharedPermissionsLabel)
+  assert.match(panel.status(), /共享记忆操作失败.*scope digest changed/)
+  assert.doesNotMatch(panel.status(), /操作结果待确认|配置已保存/)
+  assert.equal(queriesAfterRejection, 0)
+})
+
 test('opening reads the selected Agent fresh each time', async t => {
   let reads = 0
   const panel = await openPanel(t, () => wrap(profile({ ...initialAgent, name: `Tencent name ${++reads}` })))

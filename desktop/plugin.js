@@ -445,6 +445,14 @@ function sharedGuidanceSyncCopy(sync) {
   return summary + (failures ? `失败 Agent：${failures}。` : '') + (complete ? '' : '可点击“同步 Agent 协作说明”重试。')
 }
 
+function memoryActionOutcomeUnknown(error) {
+  const text = String(error)
+  if (text.includes('Plugin command error:')) return false
+  const code = String(error?.code ?? '')
+  if (code) return /timeout|timedout|network|transport|connection|econn|abort|disconnect/i.test(code)
+  return !/owner|auth/i.test(text)
+}
+
 function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSaved }) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -576,6 +584,7 @@ function RoleClaimPanel() {
   const [sharedMemoryId, setSharedMemoryId] = useState('')
   const [memoryMode, setMemoryMode] = useState('private')
   const [memoryBinding, setMemoryBinding] = useState(null)
+  const [memoryBindingUncertain, setMemoryBindingUncertain] = useState(false)
   const [writerMemberId, setWriterMemberId] = useState('')
   const [sharedWriteMode, setSharedWriteMode] = useState('admin_only')
   const memoryForm = { purpose: 'project_context', priority: 100, enabled: true }
@@ -630,6 +639,7 @@ function RoleClaimPanel() {
     setSharedMemoryId('')
     setMemoryMode('private')
     setMemoryBinding(null)
+    setMemoryBindingUncertain(false)
     setWriterMemberId('')
     setSharedWriteMode('admin_only')
     setMemoryOperationBusy(false)
@@ -821,7 +831,7 @@ function RoleClaimPanel() {
     }
   }
 
-  const loadMemoryBinding = async id => {
+  const loadMemoryBinding = async (id, { preserveOnError = false } = {}) => {
     const requestId = memoryBindingEpoch.current.next()
     if (!id) {
       setMemoryBinding(null)
@@ -830,13 +840,16 @@ function RoleClaimPanel() {
     try {
       const value = await groupOwnerMemory(id, { action: 'memory-binding' })
       if (!memoryBindingEpoch.current.isCurrent(requestId) || roomId !== id) return
+      if (preserveOnError && (!value?.confirmed || !value?.scope)) return
       setMemoryBinding(value)
+      setMemoryBindingUncertain(false)
       setWriterMemberId(value?.scope?.shared_memory_policy?.writer_member_id ?? '')
       setSharedWriteMode(value?.scope?.shared_memory_policy?.mode ?? 'admin_only')
       const confirmedTeamId = value?.scope?.team_id
       if (confirmedTeamId && confirmedTeamId !== teamId) setTeamId(confirmedTeamId)
+      return value
     } catch {
-      if (memoryBindingEpoch.current.isCurrent(requestId) && roomId === id) setMemoryBinding(null)
+      if (!preserveOnError && memoryBindingEpoch.current.isCurrent(requestId) && roomId === id) setMemoryBinding(null)
     }
   }
 
@@ -879,6 +892,25 @@ function RoleClaimPanel() {
       }[action] || '配置已保存；内容提取和共享读取另行验证')
     } catch (error) {
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
+      if (['configure-shared-memory-admin', 'sync-shared-memory-guidance'].includes(action) && memoryActionOutcomeUnknown(error)) {
+        setMemoryOperationMessage('操作结果待确认；正在重新读取当前配置…')
+        const observed = await loadMemoryBinding(roomId, { preserveOnError: true })
+        if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
+        setMemoryBindingUncertain(!observed)
+        const policy = observed?.scope?.shared_memory_policy
+        const matches = observed?.confirmed
+          && observed.scope.team_id === memoryBinding.scope.team_id
+          && observed.scope.task_id === memoryBinding.scope.task_id
+          && policy?.writer_member_id === fields.member_id
+          && (policy?.mode ?? 'admin_only') === fields.mode
+        const configuration = !observed
+          ? '无法重新读取当前配置；面板显示上次读取的配置。'
+          : action === 'configure-shared-memory-admin'
+            ? matches ? '重新读取已确认配置已保存。' : '重新读取的配置与本次请求不一致，尚不能确认本次保存。'
+            : '已重新读取当前配置。'
+        setMemoryOperationMessage(`操作结果待确认；${configuration}Agent 协作说明和会话刷新结果未知；可点击“同步 Agent 协作说明”重试。`)
+        return
+      }
       const text = String(error).toLowerCase()
       setMemoryOperationMessage(text.includes('owner') || text.includes('auth')
         ? '当前房主权限未通过'
@@ -985,6 +1017,11 @@ function RoleClaimPanel() {
   const effectiveSharedWriteMode = sharedPolicy.mode ?? 'admin_only'
   const sharedSource = memoryBinding?.scope?.shared_memory_source
   const currentWriter = members.find(member => member.member_id === sharedPolicy.writer_member_id)
+  const sharedWriteUnavailableReason = memoryBindingUncertain
+    ? '当前配置尚待重新读取确认'
+    : !currentWriter
+      ? sharedPolicy.writer_member_id ? '管理员已不在当前群' : '尚未配置管理员'
+      : sharedSource?.enabled === false ? '公共记忆来源已停用' : ''
   const sharedRequests = Array.isArray(memoryBinding?.shared_requests)
     ? memoryBinding.shared_requests
     : Object.values(memoryBinding?.shared_requests ?? {})
@@ -1067,7 +1104,9 @@ function RoleClaimPanel() {
           visibleMemoryAssets.map(asset => h('option', { key: asset.id, value: asset.id }, `${asset.title || '未命名记忆'} · ${asset.id}${String(asset.id).startsWith('mem-') ? ' · 旧自建资产' : ''}`))
         ),
         h('p', { style: { margin: '8px 0', fontSize: 13, color: '#4b5563' } },
-          currentWriter
+          memoryBinding?.confirmed && sharedWriteUnavailableReason
+            ? `公共记忆写入暂不可用：${sharedWriteUnavailableReason}。请在下方检查管理员和公共来源配置。`
+            : currentWriter
             ? `当前公共记忆管理员：@${currentWriter.handle || currentWriter.profile}。${effectiveSharedWriteMode === 'all_members' ? '全体成员可按当前群权限调用保存工具。' : '由管理员调用保存工具。'}`
             : '确认项目后配置管理员和公共记忆写入权限。有权限的成员首次保存会自动建立独立来源；也可在下方先创建并绑定空来源。'),
         h(SelectField, {
@@ -1233,7 +1272,10 @@ function RoleClaimPanel() {
       h('div', { style: { marginBottom: 18 } },
         h('div', { style: { marginBottom: 8, fontSize: 13 } },
           `当前管理员：${currentWriter ? '@' + (currentWriter.handle || currentWriter.profile) : sharedPolicy.writer_member_id ? '原管理员已不在当前群，请重新选择' : '未配置'}`),
-        h('div', { style: { marginBottom: 8, fontSize: 13, fontWeight: 600 } }, `当前生效写入权限：${effectiveSharedWriteMode === 'all_members' ? '全体成员' : '仅管理员'}`),
+        h('div', { style: { marginBottom: 8, fontSize: 13, fontWeight: 600 } }, `已配置写入模式：${effectiveSharedWriteMode === 'all_members' ? '全体成员' : '仅管理员'}${memoryBindingUncertain ? '（上次读取）' : ''}`),
+        h('div', { style: { marginBottom: 8, fontSize: 13 } }, sharedWriteUnavailableReason
+          ? `当前写入状态：暂不可用（${sharedWriteUnavailableReason}）`
+          : `当前生效写入权限：${effectiveSharedWriteMode === 'all_members' ? '全体成员' : '仅管理员'}`),
         h(SelectField, {
           label: '共享记忆管理员 Agent', value: writerMemberId,
           disabled: memoryOperationBusy || !memoryBinding.can_manage,
@@ -1268,7 +1310,9 @@ function RoleClaimPanel() {
         h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, '同步只在房主点击保存或同步时执行，将通用协作说明写入已绑定 Agent 的原生提示词并尝试刷新会话。具体身份和权限以每轮插件配置为准。'),
         !memoryBinding.can_manage && h('div', { style: { marginTop: 8, fontSize: 13, color: '#6b7280' } }, '公共记忆权限由当前群房主修改。'),
         h('p', { style: { fontSize: 13, color: '#4b5563' } },
-          effectiveSharedWriteMode === 'all_members' && currentWriter
+          sharedWriteUnavailableReason
+            ? `当前无法保存公共记忆：${sharedWriteUnavailableReason}。请先检查配置并刷新状态。`
+            : effectiveSharedWriteMode === 'all_members' && currentWriter
             ? '在群里明确要求保存公共约定，当前已绑定成员可调用 group_shared_memory_save；成员提交后由管理员查询状态。'
             : currentWriter
             ? `在群里说“@${currentWriter.handle || currentWriter.profile}，把以下规则记为公共记忆：……”；管理员会调用 group_shared_memory_save。`
