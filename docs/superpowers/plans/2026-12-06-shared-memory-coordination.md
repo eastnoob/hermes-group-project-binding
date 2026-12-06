@@ -89,7 +89,7 @@
 - [x] Implement owner orchestration and mode UI plus separate sync retry. Native synchronization runs after releasing the global policy lock, revalidates current owner/binding per Agent, and reconciles cross-click uncertain drafts. Skip identical scope writes. Update copy and documentation; bump release to0.1.19 and rebuild manifest from exact bytes.
 - [x] Run full Python/UI suites, Node syntax, git diff check, real-host synthetic dispatch and proxy fixtures. Expected: all PASS, no external memory/group writes.
 - [x] Commit `feat: expose shared memory coordination controls`; independent whole-branch review against spec, fix important defects with RED/GREEN tests.
-- [ ] Push current dedicated feature branch, deploy immutable SHA with existing official CLI and backups while profiles idle. Verify manifest hashes, external config/binding preservation, production mode unchanged, and configured-profile load traces. Record evidence and commit docs.
+- [x] Push current dedicated feature branch, deploy immutable SHA with existing official CLI and backups while profiles idle. Verify manifest hashes, external config/binding preservation, production mode unchanged, and configured-profile load traces. Record evidence and commit docs.
 
 ## Plan self-review
 

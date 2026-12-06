@@ -1,0 +1,125 @@
+{
+  "result": "passed",
+  "deployment": {
+    "stage": "complete",
+    "ref": "82273c1d16eac0b4793ec74efd534cdf54065969",
+    "version": "0.1.19",
+    "build": "shared-memory-coordination-0.1.19-20261206",
+    "profiles": 9,
+    "configured_profiles": 7,
+    "test_only_profiles": 2,
+    "desktop_sha256": "6fd06f7daf1f83ac21bd057190908acf4e5aba46b8303f6fb39d39478233c6ae",
+    "configurations_unchanged": true,
+    "bindings_unchanged": true,
+    "production_bindings_unchanged": true,
+    "production_policy": {
+      "mode": "admin_only",
+      "writer_member_id": "literature-review-lead"
+    },
+    "native_guidance_sync_requested": false,
+    "group_messages_requested": false,
+    "http_status": 200,
+    "overall": "ok",
+    "active_agents": 0,
+    "active_work": 0
+  },
+  "profiles": [
+    {
+      "profile": "default",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "literature-researcher",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "literature-review-lead",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "papercritic",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "paperwriter",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "personalassistant-hub",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "slave",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "project-memory-test",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": false,
+      "new_runtime_load_trace": false,
+      "test_only_installation": true
+    },
+    {
+      "profile": "project-memory-test-2",
+      "version": "0.1.19",
+      "verified_files": 21,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "configured": false,
+      "new_runtime_load_trace": false,
+      "test_only_installation": true
+    }
+  ],
+  "production_policy": {
+    "mode": "admin_only",
+    "writer_member_id": "literature-review-lead"
+  },
+  "configured_runtime_count": 7,
+  "test_only_installation_count": 2,
+  "desktop_sha256": "6fd06f7daf1f83ac21bd057190908acf4e5aba46b8303f6fb39d39478233c6ae"
+}
