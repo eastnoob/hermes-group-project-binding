@@ -10,7 +10,7 @@ except ImportError:
 
 
 SAVE_SCHEMA = {'name':'group_shared_memory_save',
-    'description':'管理员 Agent 明确保存本群公共约定、事实或工作目录。团队可读。仅配置的管理员可调用；普通个人对话不会写入此来源。返回提交状态，提取完成后才能召回。',
+    'description':'按本群当前权限保存明确的公共约定、事实或工作目录。团队可读。支持仅管理员或全员写入，调用时后台校验；个人对话不可用。返回提交状态，提取完成后才能召回。',
     'parameters':{'type':'object','properties':{'content':{'type':'string','minLength':1,'maxLength':8192}},'required':['content'],'additionalProperties':False}}
 STATUS_SCHEMA = {'name':'group_shared_memory_status',
     'description':'查询公共提交的腾讯提取和逐成员实际读取验证状态。所有当前群成员可查询。',

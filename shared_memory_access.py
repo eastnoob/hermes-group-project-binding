@@ -45,7 +45,12 @@ def shared_memory_policy(scope: dict) -> dict:
         raise ValueError("shared memory administrator policy is invalid")
     if isinstance(version, bool) or not isinstance(version, int) or version < (1 if writer else 0):
         raise ValueError("shared memory policy version is invalid")
-    return {"writer_member_id": writer, "policy_version": version}
+    result = {"writer_member_id": writer, "policy_version": version}
+    if 'mode' in raw:
+        if raw['mode'] not in ('admin_only', 'all_members'):
+            raise ValueError('shared memory writer mode is invalid')
+        result['mode'] = raw['mode']
+    return result
 
 
 def _room_scope(state: dict, scope: dict, config: dict | None = None) -> dict:
@@ -132,8 +137,18 @@ def _resolve(config: dict, runtime_context: dict, *, writer: bool) -> dict:
         if field not in snapshot or snapshot[field] != current[field]:
             label = "policy" if field == "policy_version" else field
             raise ValueError(f"shared memory {label} changed since this turn began")
-    if writer and current["policy"]["writer_member_id"] != current["member_id"]:
-        raise ValueError("only the configured shared memory administrator Agent may save public content")
+    if writer:
+        administrator = current['policy']['writer_member_id']
+        room = runtime_context['state']['room']
+        admins = [m for m in room['members'] if isinstance(m, dict) and m.get('member_id') == administrator]
+        try:
+            if not administrator or len(admins) != 1:
+                raise ValueError('absent administrator')
+            _member(room, current['scope'], admins[0], admins[0].get('profile'))
+        except ValueError:
+            raise ValueError('shared memory administrator is not a valid current member') from None
+        if current['policy'].get('mode', 'admin_only') == 'admin_only' and administrator != current['member_id']:
+            raise ValueError("only the configured shared memory administrator Agent may save public content")
     if writer and (current['scope'].get('shared_memory_source') or {}).get('enabled') is False:
         raise ValueError('public source is disabled by the room owner')
     return current
@@ -150,7 +165,7 @@ def resolve_reader_context(config: dict, runtime_context: dict) -> dict:
 
 
 def configure_shared_memory_admin(config: dict, owner_context: dict, member_id: str,
-                                  expected_scope_digest: str) -> dict:
+                                  expected_scope_digest: str, *, mode=None) -> dict:
     """Return an updated scope after the existing owner RPC has authenticated it.
 
     The caller persists the result while retaining its policy/write lock. A
@@ -171,8 +186,13 @@ def configure_shared_memory_admin(config: dict, owner_context: dict, member_id: 
         raise ValueError("shared memory administrator must be a current room member")
     _member(room, scope, members[0], _text(members[0].get("profile"), "profile"))
     policy = shared_memory_policy(scope)
-    if policy["writer_member_id"] != member_id:
-        policy = {"writer_member_id": member_id, "policy_version": policy["policy_version"] + 1}
+    if mode is not None and mode not in ('admin_only', 'all_members'):
+        raise ValueError('shared memory writer mode is invalid')
+    effective_mode = policy.get('mode', 'admin_only')
+    if policy["writer_member_id"] != member_id or (mode is not None and mode != effective_mode):
+        policy = {**policy, "writer_member_id": member_id, "policy_version": policy["policy_version"] + 1}
+        if mode is not None:
+            policy['mode'] = mode
     result = deepcopy(scope)
     result["shared_memory_policy"] = policy
     return result

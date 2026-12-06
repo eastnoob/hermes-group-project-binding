@@ -198,6 +198,62 @@ class SharedMemoryAccessTests(unittest.TestCase):
             self.config, self.owner(), "m-admin", proposal_digest(scope))
         self.assertEqual(updated["shared_memory_policy"]["policy_version"], 3)
 
+    def test_all_members_mode_allows_current_reader_and_preserves_identity_checks(self):
+        self.runtime['scope']['shared_memory_policy']['mode'] = 'all_members'
+        self.runtime['member'] = self.runtime['state']['room']['members'][1]
+        self.runtime['profile'] = 'reader-profile'
+        self.runtime['turn_snapshot'] = access.capture_turn_snapshot(
+            self.runtime['state'], self.runtime['member'], self.runtime['scope'], self.runtime)
+        self.assertEqual(self.resolve()['member_id'], 'm-reader')
+        self.runtime['turn_snapshot']['room_id'] = 'other-room'
+        with self.assertRaises(ValueError):
+            self.resolve()
+
+    def test_all_members_mode_requires_current_valid_administrator(self):
+        self.runtime['scope']['shared_memory_policy']['mode'] = 'all_members'
+        self.runtime['member'] = self.runtime['state']['room']['members'][1]
+        self.runtime['profile'] = 'reader-profile'
+        self.runtime['turn_snapshot'] = access.capture_turn_snapshot(
+            self.runtime['state'], self.runtime['member'], self.runtime['scope'], self.runtime)
+        self.runtime['state']['room']['members'] = [self.runtime['member']]
+        with self.assertRaisesRegex(ValueError, 'administrator'):
+            self.resolve()
+
+    def test_unknown_policy_mode_fails_closed(self):
+        self.runtime['scope']['shared_memory_policy']['mode'] = 'everyone'
+        with self.assertRaisesRegex(ValueError, 'mode'):
+            self.resolve()
+
+    def test_mode_and_administrator_change_increment_version_once(self):
+        scope = self.runtime['scope']
+        updated = access.configure_shared_memory_admin(self.config, self.owner(),
+            'm-reader', proposal_digest(scope), mode='all_members')
+        self.assertEqual(updated['shared_memory_policy'], {
+            'writer_member_id':'m-reader', 'policy_version':4, 'mode':'all_members'})
+        self.assertEqual(scope['shared_memory_policy'], {'writer_member_id':'m-admin','policy_version':3})
+
+    def test_mode_only_change_invalidates_old_writer_snapshot(self):
+        scope = self.runtime['scope']
+        updated = access.configure_shared_memory_admin(self.config, self.owner(),
+            'm-admin', proposal_digest(scope), mode='all_members')
+        self.runtime['scope'] = updated
+        with self.assertRaisesRegex(ValueError, 'policy'):
+            self.resolve()
+
+    def test_explicit_legacy_default_is_noop_and_does_not_change_digest(self):
+        scope = self.runtime['scope']
+        updated = access.configure_shared_memory_admin(self.config, self.owner(),
+            'm-admin', proposal_digest(scope), mode='admin_only')
+        self.assertEqual(proposal_digest(updated), proposal_digest(scope))
+
+    def test_configure_rejects_unknown_mode_without_mutating_scope(self):
+        scope = self.runtime['scope']
+        before = deepcopy(scope)
+        with self.assertRaisesRegex(ValueError, 'mode'):
+            access.configure_shared_memory_admin(self.config, self.owner(),
+                'm-admin', proposal_digest(scope), mode='everyone')
+        self.assertEqual(scope, before)
+
 
 if __name__ == "__main__":
     unittest.main()
