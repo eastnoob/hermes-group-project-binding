@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-06",
+  "result": "passed",
+  "environment": "VPS agent-hermes-1; real host code with disposable persistence stores",
+  "max_notes_bytes": 4096,
+  "production_notes_bytes": 3860,
+  "production_binding_unchanged": true,
+  "production_operations": ["groups.state"],
+  "module_sha256": {
+    "binding.py": "68e6357c164043ecc5ff12582a568bbece99957bb6ac0e3fbda5263c0112fc8c",
+    "memory_scope_transaction.py": "07f74bc39ffa1807160d5f1c2d393be3eabe38489a5cf4350f6a937e8862aba0"
+  },
+  "cases": [
+    {
+      "bindings": 1,
+      "role_count": 4,
+      "legacy_bytes": 4382,
+      "encoded_bytes": 1150,
+      "legacy_rejected_by_real_host": true,
+      "real_groups_context_commit": true,
+      "real_groups_state_decoded_equals_local": true,
+      "journal_removed": true
+    },
+    {
+      "bindings": 2,
+      "role_count": 4,
+      "legacy_bytes": 4955,
+      "encoded_bytes": 1178,
+      "legacy_rejected_by_real_host": true,
+      "real_groups_context_commit": true,
+      "real_groups_state_decoded_equals_local": true,
+      "journal_removed": true
+    }
+  ]
+}
