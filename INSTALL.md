@@ -11,6 +11,8 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.15 keeps the action result visible immediately after binding, shows
+per-asset project state and preserves the current asset list while it refreshes.
 Version 0.1.14 restores visible, per-asset project binding controls for existing
 Team Chat Memory assets, including legacy `mem-*` records. Binding an old custom
 asset does not create a native content source or prove recall is available.

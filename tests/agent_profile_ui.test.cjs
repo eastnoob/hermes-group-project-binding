@@ -85,7 +85,12 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
         return wrap(queryReplies[params.action])
       }
       if (method === `${rpcPrefix}memory`) {
-        if (params.action === 'memory-binding') return wrap(currentMemoryBinding)
+        if (params.action === 'memory-binding') {
+          const value = memoryOptions.onMemoryBindingQuery
+            ? await memoryOptions.onMemoryBindingQuery(currentMemoryBinding, params)
+            : currentMemoryBinding
+          return wrap(value)
+        }
         memoryCalls.push(params)
         if (memoryOptions.onMemoryAction) {
           const result = await memoryOptions.onMemoryAction(params)
@@ -223,10 +228,36 @@ test('existing native source binding is visible and updates its project state af
   for (let ancestor = panel.button('绑定到本项目').parent; ancestor; ancestor = ancestor.parent) {
     assert.ok(ancestor.type !== 'details' || ancestor.props.open, 'Existing memory binding must be visible')
   }
+  assert.match(panel.visibleText(), /未绑定到本项目/)
   await panel.click('绑定到本项目')
   assert.equal(panel.memoryCalls[0].asset_id, assetId)
   assert.equal(panel.buttons('绑定到本项目').length, 0)
   assert.equal(panel.buttons('解除本项目绑定').length, 1)
+  assert.match(panel.visibleText(), /已绑定到本项目/)
+  assert.match(panel.status(), /已绑定到本项目/)
+})
+
+test('binding action response wins over a stale binding refresh', async t => {
+  const assetId = `chat_memory-${teamId}-stale-refresh`
+  const initialBinding = {
+    confirmed: true, can_manage: true, scope_digest: 'scope-current',
+    scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+  }
+  const updatedScope = {
+    ...initialBinding.scope,
+    shared_memory_bindings: [{ memory_id: assetId, purpose: 'project_context', priority: 100, enabled: true, bound_agent_ids: [firstAgent] }],
+  }
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: initialBinding,
+    memoryAssets: [{ id: assetId, title: 'Stale refresh source' }],
+    onMemoryAction: async () => ({ response: { scope: updatedScope }, binding: { ...initialBinding, scope: updatedScope } }),
+    onMemoryBindingQuery: async () => initialBinding,
+  })
+
+  await panel.click('绑定到本项目')
+  assert.equal(panel.buttons('绑定到本项目').length, 0)
+  assert.equal(panel.buttons('解除本项目绑定').length, 1)
+  assert.match(panel.visibleText(), /已绑定到本项目/)
 })
 
 test('existing memory binding controls remain disabled for a viewer', async t => {

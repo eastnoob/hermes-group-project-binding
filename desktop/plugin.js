@@ -541,6 +541,7 @@ function RoleClaimPanel() {
   const [options, setOptions] = useState([])
   const [selections, setSelections] = useState({})
   const [memoryAssets, setMemoryAssets] = useState([])
+  const [memoryAssetsLoading, setMemoryAssetsLoading] = useState(false)
   const [sharedMemoryId, setSharedMemoryId] = useState('')
   const [memoryMode, setMemoryMode] = useState('private')
   const [memoryBinding, setMemoryBinding] = useState(null)
@@ -592,6 +593,7 @@ function RoleClaimPanel() {
     setOptions([])
     setSelections({})
     setMemoryAssets([])
+    setMemoryAssetsLoading(false)
     setSharedMemoryId('')
     setMemoryMode('private')
     setMemoryBinding(null)
@@ -764,8 +766,12 @@ function RoleClaimPanel() {
 
   const loadMemoryAssets = async id => {
     const requestId = memoryEpoch.current.next()
-    setMemoryAssets([])
-    if (!id) return
+    if (!id) {
+      setMemoryAssets([])
+      setMemoryAssetsLoading(false)
+      return
+    }
+    setMemoryAssetsLoading(true)
     try {
       const value = await groupQuery(roomId, { action: 'memory-assets', team_id: id })
       if (!memoryEpoch.current.isCurrent(requestId)) return
@@ -775,6 +781,8 @@ function RoleClaimPanel() {
     } catch (error) {
       if (!memoryEpoch.current.isCurrent(requestId)) return
       setMessage(String(error))
+    } finally {
+      if (memoryEpoch.current.isCurrent(requestId)) setMemoryAssetsLoading(false)
     }
   }
 
@@ -808,13 +816,24 @@ function RoleClaimPanel() {
       ? globalThis.crypto.randomUUID()
       : `memory-${Date.now()}-${Math.random().toString(16).slice(2)}`
     try {
-      await groupOwnerMemory(roomId, { action, request_id: requestId, ...fields })
+      const actionResult = await groupOwnerMemory(roomId, { action, request_id: requestId, ...fields })
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
       await Promise.all([loadMemoryAssets(memoryBinding.scope.team_id), loadMemoryBinding(roomId)])
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
-      setMemoryOperationMessage(action === 'initialize-shared-memory'
-        ? '腾讯公共来源已创建并绑定给本项目成员；目前为空，等待管理员首次保存。'
-        : '配置已保存；内容提取和共享读取另行验证')
+      if (actionResult?.scope && typeof actionResult.scope === 'object') {
+        setMemoryBinding(previous => previous
+          ? { ...previous, scope: actionResult.scope, scope_digest: actionResult.scope_digest || previous.scope_digest }
+          : previous)
+      }
+      setMemoryOperationMessage({
+        'initialize-shared-memory': '腾讯公共来源已创建并绑定给本项目成员；目前为空，等待管理员首次保存。',
+        'memory-bind': '记忆已绑定到本项目；已分配给当前项目成员。',
+        'memory-unbind': '记忆已解除本项目绑定；腾讯资产本身未删除。',
+        'memory-clear': '记忆内容已提交清空；请刷新资产状态确认结果。',
+        'memory-archive': '记忆已提交归档；请刷新资产状态确认结果。',
+        'memory-delete': '记忆已提交删除；请刷新资产状态确认结果。',
+        'memory-reconcile': '已重新核对当前项目成员的记忆分配。',
+      }[action] || '配置已保存；内容提取和共享读取另行验证')
     } catch (error) {
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
       const text = String(error).toLowerCase()
@@ -971,6 +990,8 @@ function RoleClaimPanel() {
             setTeamId(event.target.value)
             setTaskId('')
             setOptions([])
+            setMemoryAssets([])
+            setMemoryAssetsLoading(Boolean(event.target.value))
             setSharedMemoryId('')
             setMemoryMode('private')
             setTaskDraftOpen(false)
@@ -985,7 +1006,7 @@ function RoleClaimPanel() {
           teams.map(item => h('option', { key: item.team.team_id, value: item.team.team_id }, `${item.team.name || '未命名 Team'} · ${item.team.team_id}`))
         ),
         h(SelectField, {
-          label: `已有团队共享记忆来源（可选，${visibleMemoryAssets.length} 个）`,
+          label: `已有团队共享记忆来源（可选，${memoryAssetsLoading ? `刷新中，当前 ${visibleMemoryAssets.length}` : visibleMemoryAssets.length} 个）`,
           value: memoryMode === 'existing' ? sharedMemoryId : '',
           disabled: !teamId || busy || setupBusy,
           onChange: event => {
@@ -1218,11 +1239,18 @@ function RoleClaimPanel() {
         },
           h('div', { style: { fontWeight: 600 } }, `${asset.title || '未命名记忆'} · ${asset.id}`),
           h('div', { style: { fontSize: 12, color: '#4b5563' } }, `${asset.description || '无说明'} · 绑定配置：${memoryBinding.memory_sync_state || 'confirmed'}${String(asset.id).startsWith('mem-') ? ' · 元数据占位' : ' · 团队可读'}`),
+          h('div', { style: { marginTop: 4, fontSize: 13, fontWeight: 600, color: binding ? '#166534' : '#92400e' } }, binding
+            ? `状态：已绑定到本项目 · ${binding.enabled ? '已启用' : '已停用'}`
+            : '状态：未绑定到本项目'),
           h('div', { style: { fontSize: 12, color: '#6b7280' } }, `L0-L3：${JSON.stringify(asset.content_counts || asset.counts || {})} · 更新时间：${asset.last_updated || asset.updated_at || '未知'} · 最近失败：${asset.last_failure || '无'}`),
           binding && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `用途：${binding.purpose} · 优先级：${binding.priority} · ${binding.enabled ? '已启用' : '已停用'} · Agent：${(binding.bound_agent_ids || []).join(', ') || '无'}`),
           h('div', { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' } },
-            !binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }) }, '绑定到本项目'),
-            binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('解除本项目绑定', 'memory-unbind', { asset_id: asset.id }) }, '解除本项目绑定'),
+            h(Button, {
+              disabled: memoryOperationBusy || !memoryBinding.can_manage,
+              onClick: () => binding
+                ? confirmMemoryAction('解除本项目绑定', 'memory-unbind', { asset_id: asset.id })
+                : memoryAction('memory-bind', { asset_id: asset.id, purpose: memoryForm.purpose, priority: Number(memoryForm.priority), enabled: memoryForm.enabled }),
+            }, memoryOperationBusy ? '保存中…' : binding ? '解除本项目绑定' : '绑定到本项目'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('清空内容', 'memory-clear', { asset_id: asset.id }) }, '清空内容'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('归档', 'memory-archive', { asset_id: asset.id }) }, '归档'),
             binding && h(Button, { disabled: memoryOperationBusy || !memoryBinding.can_manage, onClick: () => confirmMemoryAction('删除', 'memory-delete', { asset_id: asset.id }) }, '删除'),
