@@ -1,0 +1,63 @@
+{
+  "scope": "pure hint construction only; excludes existing network admission/verification",
+  "added_per_turn_network_calls": 0,
+  "added_model_rounds": 0,
+  "native_guidance_utf8_bytes": 412,
+  "tokenizer_package": "0.14.0",
+  "cases": {
+    "administrator": {
+      "hint_utf8_bytes": 356,
+      "samples": 10000,
+      "p50_ms": 0.0025,
+      "p95_ms": 0.0034,
+      "tokens": {
+        "cl100k_base": {
+          "hint": 109,
+          "native_block": 80,
+          "combined": 189
+        },
+        "o200k_base": {
+          "hint": 90,
+          "native_block": 82,
+          "combined": 172
+        }
+      }
+    },
+    "member": {
+      "hint_utf8_bytes": 376,
+      "samples": 10000,
+      "p50_ms": 0.0026,
+      "p95_ms": 0.0038,
+      "tokens": {
+        "cl100k_base": {
+          "hint": 110,
+          "native_block": 80,
+          "combined": 190
+        },
+        "o200k_base": {
+          "hint": 91,
+          "native_block": 82,
+          "combined": 173
+        }
+      }
+    },
+    "administrator_three_reviews": {
+      "hint_utf8_bytes": 717,
+      "samples": 10000,
+      "p50_ms": 0.0139,
+      "p95_ms": 0.0253,
+      "tokens": {
+        "cl100k_base": {
+          "hint": 285,
+          "native_block": 80,
+          "combined": 365
+        },
+        "o200k_base": {
+          "hint": 251,
+          "native_block": 82,
+          "combined": 333
+        }
+      }
+    }
+  }
+}

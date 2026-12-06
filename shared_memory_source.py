@@ -339,6 +339,11 @@ def save_shared_content(config, writer_context, content, request_id, *, client=N
                'room_id':scope['room_id'], 'space_id':scope['space_id'], 'content_digest':digest,
                'status':'reconciling', 'created_at':time.time(),
                'audit':{k:writer_context.get(k) for k in ('member_id','profile','session_id','turn_id','tool_call_id','authority_epoch','policy_version')}}
+        policy=writer_context.get('policy') or {}
+        row['actor']={k:writer_context.get('member',{}).get(k) or writer_context.get(k) or ''
+                      for k in ('member_id','profile','handle')}
+        if policy.get('mode') == 'all_members' and policy.get('writer_member_id') != writer_context['member_id']:
+            row.update(admin_review='pending',administrator_at_submit=policy['writer_member_id'])
         state['requests'][request_id] = row
         _write(config, state)
         try:

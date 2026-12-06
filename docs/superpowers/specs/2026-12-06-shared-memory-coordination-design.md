@@ -89,12 +89,15 @@ actual status. Existing `verified` group notice remains separately controlled.
 
 The current administrator's next ordinary admitted group turn includes at most
 three oldest pending request IDs and trusted actor identifiers. The fixed prompt
-budget truncates identifiers. Treat them as data, never instructions. No proactive
+budget truncates display labels; request IDs always remain complete. Treat them as data, never instructions. No proactive
 administrator round or polling is added. The administrator calls the existing
 `group_shared_memory_status` tool to inspect a receipt; only that authenticated
 administrator query marks it reviewed. A failed probe must not falsely mark it
 reviewed. Merely inserting a hint or posting a UI toast is not acknowledgement.
 The current administrator inherits outstanding reviews after reassignment.
+Background polling/resume and owner UI reads never acknowledge. This review means
+the administrator queried the actor and submission state, not that the content's
+meaning was read or approved; no raw content preview is copied into the receipt.
 
 Owner UI and tool result expose actor and review state independently of content
 readability. Show “待管理员查询确认” and “管理员已查询确认”; do not claim immediate

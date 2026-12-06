@@ -134,6 +134,20 @@ class SourceTests(unittest.TestCase):
             results=list(pool.map(lambda _:claim_request_notice(self.config,'request'),range(4)))
         self.assertEqual(sum(results),1)
 
+    def test_member_submission_persists_admin_review_without_copying_content(self):
+        self.context.update(member_id='reader',profile='reader-profile',member={
+            'member_id':'reader','profile':'reader-profile','handle':'reader'},
+            policy={'writer_member_id':'admin','mode':'all_members','policy_version':2})
+        self.backend.lose_response = True
+        result = save_shared_content(self.config,self.context,'Private raw shared fact','review',client=self.backend)
+        self.assertEqual(result['admin_review'], 'pending')
+        self.assertEqual(result['administrator_at_submit'], 'admin')
+        self.assertEqual(result['actor'], {'member_id':'reader','profile':'reader-profile','handle':'reader'})
+        self.assertEqual(result['status'], 'reconciling')
+        stored = shared_memory_source.get_request(dict(self.config),'review')
+        self.assertEqual(stored['admin_review'], 'pending')
+        self.assertNotIn('Private raw shared fact', shared_memory_source.state_path(self.config).read_text())
+
     def test_authority_is_rechecked_after_source_creation_before_ingestion(self):
         def deny():
             raise ValueError('epoch changed during source creation')

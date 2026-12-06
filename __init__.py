@@ -24,7 +24,7 @@ try:
     from .shared_memory_runtime import current_host_context
     from .shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
     from .shared_memory_activation import activate_group_source, initialize_group_source
-    from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction
+    from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction, pending_admin_reviews
     from .binding import preserve_shared_memory_settings
     from .memory_scope_transaction import save_scope_update, recover_scope_update
 except ImportError:
@@ -33,7 +33,7 @@ except ImportError:
     from shared_memory_runtime import current_host_context
     from shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
     from shared_memory_activation import activate_group_source, initialize_group_source
-    from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction
+    from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction, pending_admin_reviews
     from binding import preserve_shared_memory_settings
     from memory_scope_transaction import save_scope_update, recover_scope_update
 
@@ -2135,12 +2135,13 @@ def confirm_or_route(session_id, turn_id, user_message=None, **_):
             SHARED_TURN_SNAPSHOTS.setdefault(snapshot_key,snapshot)
             if len(SHARED_TURN_SNAPSHOTS) > 1024:
                 SHARED_TURN_SNAPSHOTS.pop(next(iter(SHARED_TURN_SNAPSHOTS)))
-            _resume_shared_requests(config, {
+            shared_rows = _resume_shared_requests(config, {
                 'profile':profile,'session_id':session_id,'turn_id':turn_id,
                 'session_key':bound_session_key(),
                 # Internal observation only: recovery never invokes the writer.
                 'tool_call_id':'shared-memory-resume',
             },scope['scope'])
+            scope['admin_reviews'] = pending_admin_reviews(scope['scope'],member['member_id'],shared_rows)
             observe_memory_before_turn(
                 session_id=session_id,
                 turn_id=turn_id,
@@ -2194,7 +2195,7 @@ def apply_scope(request, session_id, turn_id, **_):
     )
     scoped = replace_current_turn(request, binding["source_text"])
     scoped['messages'].insert(0, {'role':'system',
-        'content':shared_memory_instruction(binding['scope'],member_id)})
+        'content':shared_memory_instruction(binding['scope'],member_id,binding.get('admin_reviews',()))})
     return {"request": scoped | {"extra_headers": headers}}
 
 
@@ -2240,17 +2241,19 @@ def _activate_shared_request(config, runtime, reader, row):
     activate_group_source(config,context,row['source'],row['request_id'],persist=persist)
 
 
-def _shared_status_for_runtime(config, runtime, request_id):
+def _shared_status_for_runtime(config, runtime, request_id, *, acknowledge_review=False):
     client = NativeMemoryClient(config)
     return shared_request_status(config,runtime,request_id,
         activate=lambda reader,row:_activate_shared_request(config,runtime,reader,row),
-        recall=client.verify_members)
+        recall=client.verify_members,acknowledge_review=acknowledge_review)
 
 
 def _resume_shared_requests(config, host, scope):
-    for row in list_room_requests(config,scope,limit=None):
+    rows=list_room_requests(config,scope,limit=None)
+    for row in rows:
         if request_needs_monitor(row):
             _start_shared_monitor(config,host,row['request_id'])
+    return rows
 
 
 def _poll_shared_request(config, host, request_id):
@@ -2320,7 +2323,7 @@ def group_shared_memory_status(args, session_id='', **_):
         config = settings()
         with shared_policy_lock(config):
             runtime = asyncio.run(_shared_runtime(config,host))
-            result = _shared_status_for_runtime(config,runtime,args['request_id'])
+            result = _shared_status_for_runtime(config,runtime,args['request_id'],acknowledge_review=True)
         if request_needs_monitor(result):
             _start_shared_monitor(config,host,args['request_id'])
         return json.dumps(result,ensure_ascii=False)

@@ -5,6 +5,8 @@ from copy import deepcopy
 from pathlib import Path
 import threading
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from binding import preserve_shared_memory_settings, binding_headers, replace_current_turn
 import shared_memory_tools
@@ -25,7 +27,7 @@ class SharedGlueTests(unittest.TestCase):
         binding={'scope':scope,'source_text':'Save this project rule as public memory.'}
         namespace={'SCOPES':{'session':('turn','admin',binding)},
                    'binding_headers':binding_headers,'replace_current_turn':replace_current_turn,
-                   'shared_memory_instruction':lambda s,m:shared_memory_tools.shared_memory_instruction(s,m),
+                   'shared_memory_instruction':shared_memory_tools.shared_memory_instruction,
                    'note_trace':lambda *a,**kw:None}
         request={'messages':[{'role':'system','content':'stale role'},
             {'role':'user','content':'private history'},{'role':'assistant','content':'old answer'},
@@ -44,6 +46,37 @@ class SharedGlueTests(unittest.TestCase):
         repeated=apply(result,'session','turn')['request']
         self.assertEqual(result,repeated)
         self.assertIsNone(apply(request,'session','different-turn'))
+
+        binding['admin_reviews']=[{'request_id':'a'*64,'actor':{'handle':'reader'}}]
+        with patch('builtins.open',side_effect=AssertionError('middleware opened a file')), \
+                patch('socket.socket.connect',side_effect=AssertionError('middleware opened a socket')):
+            with_reviews=apply(request,'session','turn')['request']
+            self.assertIn('a'*64,with_reviews['messages'][0]['content'])
+            self.assertEqual(with_reviews,apply(with_reviews,'session','turn')['request'])
+
+    def test_background_status_path_cannot_ack_but_explicit_tool_path_can(self):
+        member={'member_id':'admin','profile':'admin','handle':'admin'}
+        scope={'room_id':'room','space_id':'space','team_id':'team','task_id':'task','authority_epoch':1,
+            'roles':{'admin':dict(member,agent_id='agent',task_link_id='link')},
+            'shared_memory_policy':{'writer_member_id':'admin','policy_version':1}}
+        state={'room':{'room_id':'room','authority_epoch':1,'members':[member]}}
+        runtime={'state':state,'scope':scope,'member':member,'session_id':'s','turn_id':'t',
+            'tool_call_id':'call','profile':'admin','binding_confirmed':True}
+        from shared_memory_access import capture_turn_snapshot
+        runtime['turn_snapshot']=capture_turn_snapshot(state,member,scope,runtime)
+        row={'request_id':'r','room_id':'room','space_id':'space','status':'accepted',
+            'identity':{'team_id':'team','task_id':'task'},'admin_review':'pending'}
+        def write(*args,**updates):
+            row.update(updates)
+            return dict(row)
+        def status(config,runtime,rid,**kwargs):
+            return shared_memory_tools.shared_request_status(config,runtime,rid,
+                read=lambda *a:dict(row),probe=lambda r:[],write=write,**kwargs)
+        namespace={'NativeMemoryClient':lambda c:SimpleNamespace(verify_members=lambda *a:{}),
+            'shared_request_status':status,'_activate_shared_request':lambda *a:None}
+        check=hook('_shared_status_for_runtime',namespace)
+        self.assertEqual(check({'spaceId':'space'},runtime,'r')['admin_review'],'pending')
+        self.assertEqual(check({'spaceId':'space'},runtime,'r',acknowledge_review=True)['admin_review'],'reviewed')
 
     def test_new_admitted_turn_refreshes_existing_monitor_context(self):
         workers={'request':({'turn_id':'old'},contextvars.copy_context())}

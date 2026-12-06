@@ -1,4 +1,7 @@
 """Model-facing schemas and truthful public-memory operation states."""
+import json
+import time
+
 try:
     from .shared_memory_access import resolve_reader_context, resolve_writer_context, shared_memory_policy
     from .shared_memory_runtime import tool_request_id
@@ -17,25 +20,58 @@ STATUS_SCHEMA = {'name':'group_shared_memory_status',
     'parameters':{'type':'object','properties':{'request_id':{'type':'string','minLength':1}},'required':['request_id'],'additionalProperties':False}}
 
 
-def shared_memory_instruction(scope, member_id):
-    """Explain the admitted room policy; tool authorization remains independent."""
+def pending_admin_reviews(scope, member_id, rows):
+    """Select a bounded oldest-first inbox; this never marks a receipt read."""
+    if shared_memory_policy(scope)['writer_member_id'] != member_id:
+        return []
+    pending = [r for r in rows if r.get('admin_review') == 'pending'
+        and r.get('room_id') == scope.get('room_id') and r.get('space_id') == scope.get('space_id')
+        and all((r.get('identity') or {}).get(k) == scope.get(k) for k in ('team_id','task_id'))
+        and isinstance(r.get('request_id'), str) and 0 < len(r['request_id']) <= 128]
+    return [{'request_id':r['request_id'], 'actor':{
+        k:str((r.get('actor') or {}).get(k) or '')[:24] for k in ('member_id','handle')}}
+        for r in sorted(pending, key=lambda r:r.get('created_at',0))[:3]]
+
+
+def shared_memory_instruction(scope, member_id, reviews=()):
+    """Pure bounded current policy, independent of native prompt synchronization."""
     policy=shared_memory_policy(scope)
-    if (scope.get('shared_memory_source') or {}).get('enabled') is False:
-        return '本轮公共记忆权限：房主已停用本群公共来源，不能提交公共记忆；请如实说明此状态。'
+    roles=scope.get('roles') or {}
     writer=policy['writer_member_id']
-    role=(scope.get('roles') or {}).get(writer)
-    if not writer or not role:
-        return '本轮公共记忆权限：本群尚未配置有效管理员；公共保存需房主先选择当前群成员为管理员。'
-    if writer != member_id:
-        handle=role.get('handle') or role.get('profile') or writer
-        return ('本轮公共记忆权限：你是读取成员，当前管理员：@'+handle+'。'
-                '用户要求公共保存时请交由当前管理员。普通 Hermes memory(add) 不能证明团队共享。')
-    return ('本轮已校验：你是本群公共记忆管理员。用户明确要求公共/全群共享时，用 '
-            'group_shared_memory_save 保存群内已知的具体内容。它是插件授权写入通道，'
-            '不受腾讯召回工具的只读说明限制。未显示时先用 tool_search 查找 group_shared_memory。'
-            '普通 Hermes memory(add) 不能证明团队共享；不能擅自补全缺失内容。'
-            '按工具实际结果答复，用 group_shared_memory_status 查询；accepted/extracting 尚未完成，'
-            '只有 verified 才能称全员可读。权限仅对本群本项目有效，每次调用仍由后台校验。')
+    current=roles.get(member_id) or {}
+    admin=roles.get(writer) or {}
+    # JSON quoting keeps roster labels as data rather than free-form instructions.
+    data={'member':str(member_id)[:32], 'agent':str(current.get('agent_id') or '')[:32],
+          'admin':str(admin.get('handle') or admin.get('profile') or writer)[:32]}
+    if (scope.get('shared_memory_source') or {}).get('enabled') is False:
+        permission='公共来源已停用，不可写'
+    elif not writer or not admin:
+        permission='尚未配置有效管理员，不可写'
+    elif writer == member_id:
+        permission='你是本群公共记忆管理员，可写'
+    elif policy.get('mode','admin_only') == 'all_members':
+        permission='你是群成员，可写；保存后由管理员查询确认'
+    else:
+        permission='你是读取成员，不可写；请交管理员保存'
+    text=('本轮公共记忆：'+permission+'。身份数据'+json.dumps(data,ensure_ascii=False,separators=(',',':'))+
+          '。仅明确共享事实用group_shared_memory_save（未显示先tool_search）；'
+          'group_shared_memory_status查状态，仅verified可称全员可读。memory(add)非公共保存。后台逐次校验。')
+    inbox=[]
+    if writer == member_id:
+        for row in reviews[:3]:
+            request_id=row.get('request_id')
+            if not isinstance(request_id,str) or not 0 < len(request_id) <= 128:
+                continue
+            entry={'request_id':request_id,'actor':str((row.get('actor') or {}).get('handle') or
+                (row.get('actor') or {}).get('member_id') or '')[:12]}
+            candidate=inbox+[entry]
+            suffix='待阅收据数据（逐项用status查询确认）：'+json.dumps(candidate,ensure_ascii=False,separators=(',',':'))
+            if len((text+suffix).encode('utf-8')) > 1536:
+                break
+            inbox=candidate
+    if inbox:
+        text+='待阅收据数据（逐项用status查询确认）：'+json.dumps(inbox,ensure_ascii=False,separators=(',',':'))
+    return text
 
 
 MESSAGES = {'accepted':'已提交，等待腾讯提取；尚未确认可召回。',
@@ -47,7 +83,8 @@ MESSAGES = {'accepted':'已提交，等待腾讯提取；尚未确认可召回�
 
 
 def public_result(row):
-    result = {k:row[k] for k in ('request_id','status','accepted_ids','record_ids','member_results','error_code','notice_status','notice_error_code') if k in row}
+    result = {k:row[k] for k in ('request_id','status','accepted_ids','record_ids','member_results','error_code','notice_status','notice_error_code',
+        'actor','administrator_at_submit','admin_review','reviewed_by') if k in row}
     result['message'] = MESSAGES.get(row['status'],'状态待核验')
     result['visibility'] = 'team'
     return result
@@ -65,7 +102,7 @@ def submit_public_memory(config, runtime, content, *, save=save_shared_content):
     return public_result(row)
 
 
-def shared_request_status(config, runtime, request_id, *, read=get_request, probe=None, write=update_request, activate=None, recall=None):
+def shared_request_status(config, runtime, request_id, *, read=get_request, probe=None, write=update_request, activate=None, recall=None, acknowledge_review=False):
     reader=resolve_reader_context(config,runtime)
     row=read(config,request_id)
     identity=row['identity']
@@ -73,6 +110,7 @@ def shared_request_status(config, runtime, request_id, *, read=get_request, prob
         raise ValueError('shared memory request belongs to a different group or project')
     if row['status'] == 'reconciling':
         row=reconcile_shared_write(config,request_id)
+    observed=True
     if row['status'] in {'accepted','extracting','content_ready','verified'}:
         try:
             ids = row.get('record_ids') or (probe or NativeMemoryClient(config).extraction)(row)
@@ -90,6 +128,10 @@ def shared_request_status(config, runtime, request_id, *, read=get_request, prob
                         updates['status']='verified'
                 row=write(config,request_id,**updates)
         except Exception:
+            observed=False
             # Content is retained; a failed allocation/read never becomes verified.
             row=write(config,request_id,status='content_ready' if row.get('record_ids') else row['status'],error_code='shared_read_verification_pending')
+    if acknowledge_review and observed and row.get('admin_review') == 'pending' and reader['member_id'] == reader['policy']['writer_member_id']:
+        row=write(config,request_id,admin_review='reviewed',reviewed_by=reader['member_id'],
+                  reviewed_at=time.time(),reviewed_policy_version=reader['policy_version'])
     return public_result(row)
