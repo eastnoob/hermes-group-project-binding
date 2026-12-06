@@ -1,0 +1,304 @@
+{
+  "date": "2026-12-06",
+  "timezone": "Europe/Berlin",
+  "checked_at_utc": "2026-12-06T17:38:20.005850+00:00",
+  "release_commit": "4ce4350a36baa787a8813e7c82805daacc9a98d2",
+  "tests": {
+    "python_passed": 165,
+    "deployment_script_isolation_passed": 11,
+    "native_canonical_store_probe": "passed",
+    "product_modern_and_legacy_credential_apply_rollback_idempotence": "passed",
+    "javascript_syntax": "passed",
+    "diff_check": "passed"
+  },
+  "deployment_audit": {
+    "result": "passed",
+    "deployment": {
+      "stage": "complete",
+      "ref": "4ce4350a36baa787a8813e7c82805daacc9a98d2",
+      "version": "0.1.23",
+      "build": "shared-tools-repair-0.1.23-20261206",
+      "profiles": 9,
+      "configured_profiles": 7,
+      "test_only_profiles": 2,
+      "desktop_sha256": "64140c06bbf6445835ad1045e1c571483b5abe33d78b0614f65a6f479c977542",
+      "configurations_unchanged": true,
+      "bindings_unchanged": true,
+      "production_bindings_unchanged": true,
+      "production_policy": {
+        "mode": "admin_only",
+        "writer_member_id": "literature-review-lead"
+      },
+      "native_guidance_sync_requested": false,
+      "group_messages_requested": false,
+      "http_status": 200,
+      "overall": "ok",
+      "active_agents": 0,
+      "active_work": 0,
+      "native_profiles_checked": 7,
+      "native_sessions_checked": 4,
+      "native_active_sessions": 0
+    },
+    "profiles": [
+      {
+        "profile": "default",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "literature-researcher",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "literature-review-lead",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "papercritic",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "paperwriter",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "personalassistant-hub",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "slave",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": true,
+        "new_runtime_load_trace": true,
+        "test_only_installation": false
+      },
+      {
+        "profile": "project-memory-test",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": false,
+        "new_runtime_load_trace": false,
+        "test_only_installation": true
+      },
+      {
+        "profile": "project-memory-test-2",
+        "version": "0.1.23",
+        "verified_files": 22,
+        "configuration_preserved": true,
+        "bindings_preserved": true,
+        "configured": false,
+        "new_runtime_load_trace": false,
+        "test_only_installation": true
+      }
+    ],
+    "production_policy": {
+      "mode": "admin_only",
+      "writer_member_id": "literature-review-lead"
+    },
+    "configured_runtime_count": 7,
+    "test_only_installation_count": 2,
+    "desktop_sha256": "64140c06bbf6445835ad1045e1c571483b5abe33d78b0614f65a6f479c977542"
+  },
+  "repair_rpc_results": [
+    {
+      "profile": "literature-researcher",
+      "phase": "live_management_audit",
+      "status": "repairable",
+      "changed": false
+    },
+    {
+      "profile": "literature-review-lead",
+      "phase": "live_management_audit",
+      "status": "repairable",
+      "changed": false
+    },
+    {
+      "profile": "papercritic",
+      "phase": "live_management_audit",
+      "status": "repairable",
+      "changed": false
+    },
+    {
+      "profile": "paperwriter",
+      "phase": "live_management_audit",
+      "status": "repairable",
+      "changed": false
+    },
+    {
+      "profile": "literature-researcher",
+      "session_id": "local-0931ccb3f89ccfbd1e2d1366730a65c05358dd48559a9507dde4d814517f7e6b",
+      "result": "repaired",
+      "toolsets_added": [
+        "group_shared_memory"
+      ],
+      "shared_tools_present": true,
+      "idempotence_verified": true,
+      "history_preserved": true,
+      "other_policy_preserved": true,
+      "private_rollback_receipt": true,
+      "messages_count": 100,
+      "generation": 8
+    },
+    {
+      "profile": "literature-review-lead",
+      "session_id": "local-85a22f74b0983b2f90659f35973b474f40ba4306a81aea7bebbb8e5a361f0e68",
+      "result": "repaired",
+      "toolsets_added": [
+        "group_shared_memory"
+      ],
+      "shared_tools_present": true,
+      "idempotence_verified": true,
+      "history_preserved": true,
+      "other_policy_preserved": true,
+      "private_rollback_receipt": true,
+      "messages_count": 46,
+      "generation": 14
+    },
+    {
+      "profile": "papercritic",
+      "session_id": "local-2b3f436ac8962abe5df9b8d81b9ee32a7a31c0959b449a32ee2882a0c7b7295e",
+      "result": "repaired",
+      "toolsets_added": [
+        "group_shared_memory"
+      ],
+      "shared_tools_present": true,
+      "idempotence_verified": true,
+      "history_preserved": true,
+      "other_policy_preserved": true,
+      "private_rollback_receipt": true,
+      "messages_count": 94,
+      "generation": 7
+    },
+    {
+      "profile": "paperwriter",
+      "session_id": "local-9516dcb4ef3326dab6c04f2a38bc262e528c2c25aec46241fee423de7892042e",
+      "result": "repaired",
+      "toolsets_added": [
+        "group_shared_memory"
+      ],
+      "shared_tools_present": true,
+      "idempotence_verified": true,
+      "history_preserved": true,
+      "other_policy_preserved": true,
+      "private_rollback_receipt": true,
+      "messages_count": 55,
+      "generation": 8
+    },
+    {
+      "result": "passed",
+      "repaired_sessions": 4,
+      "administrator_unchanged": true,
+      "external_configurations_and_bindings_unchanged": true,
+      "turns_submitted": 0,
+      "messages_sent": 0,
+      "memory_writes": 0
+    }
+  ],
+  "actual_canonical_sessions": [
+    {
+      "profile": "literature-researcher",
+      "session_id": "local-0931ccb3f89ccfbd1e2d1366730a65c05358dd48559a9507dde4d814517f7e6b",
+      "shared_save_visible": true,
+      "shared_status_visible": true,
+      "messages_count": 100,
+      "messages_sha256_unchanged": true,
+      "other_policy_sha256_unchanged": true,
+      "receipt_identity_sha256_unchanged": true,
+      "generation_before": 7,
+      "generation_after": 8,
+      "revision_unchanged": true,
+      "toolsets_added": [
+        "group_shared_memory"
+      ]
+    },
+    {
+      "profile": "literature-review-lead",
+      "session_id": "local-85a22f74b0983b2f90659f35973b474f40ba4306a81aea7bebbb8e5a361f0e68",
+      "shared_save_visible": true,
+      "shared_status_visible": true,
+      "messages_count": 46,
+      "messages_sha256_unchanged": true,
+      "other_policy_sha256_unchanged": true,
+      "receipt_identity_sha256_unchanged": true,
+      "generation_before": 13,
+      "generation_after": 14,
+      "revision_unchanged": true,
+      "toolsets_added": [
+        "group_shared_memory"
+      ]
+    },
+    {
+      "profile": "papercritic",
+      "session_id": "local-2b3f436ac8962abe5df9b8d81b9ee32a7a31c0959b449a32ee2882a0c7b7295e",
+      "shared_save_visible": true,
+      "shared_status_visible": true,
+      "messages_count": 94,
+      "messages_sha256_unchanged": true,
+      "other_policy_sha256_unchanged": true,
+      "receipt_identity_sha256_unchanged": true,
+      "generation_before": 6,
+      "generation_after": 7,
+      "revision_unchanged": true,
+      "toolsets_added": [
+        "group_shared_memory"
+      ]
+    },
+    {
+      "profile": "paperwriter",
+      "session_id": "local-9516dcb4ef3326dab6c04f2a38bc262e528c2c25aec46241fee423de7892042e",
+      "shared_save_visible": true,
+      "shared_status_visible": true,
+      "messages_count": 55,
+      "messages_sha256_unchanged": true,
+      "other_policy_sha256_unchanged": true,
+      "receipt_identity_sha256_unchanged": true,
+      "generation_before": 7,
+      "generation_after": 8,
+      "revision_unchanged": true,
+      "toolsets_added": [
+        "group_shared_memory"
+      ]
+    }
+  ],
+  "acceptance_boundary": "Actual profile authorities were queried through authenticated Gateway RPC. No model turn, group message, production memory write, binding submission or administrator change was used for acceptance. Pending save instructions were not replayed."
+}

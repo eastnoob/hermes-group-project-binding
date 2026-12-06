@@ -40,4 +40,29 @@ Validation before release on December 6, 2026:
 - Eleven isolated deployment-script checks passed. JavaScript syntax and
   `git diff --check` passed; the browser code is unchanged in this release.
 
-Deployment and actual target-session evidence are recorded after acceptance.
+Deployed and accepted on December 6, 2026 using immutable payload commit
+`4ce4350a36baa787a8813e7c82805daacc9a98d2`:
+
+- All nine installations match the 22-file release manifest. Seven configured
+  profiles loaded the exact build; two test-only installations stayed unloaded.
+- Authenticated management audit and apply succeeded on the four actual group
+  member authorities. Each existing session gained only `group_shared_memory`;
+  a repeated apply made no policy change. Both shared-memory tools are now
+  visible through each actual canonical session's `tools.show`.
+- Message counts and complete message hashes are unchanged (100, 46, 94, 55).
+  Session identity and other policy hashes are unchanged. Each generation
+  increased once; runtime revisions stayed unchanged.
+- External profile configuration, plugin options, and room bindings retained
+  their exact bytes. Effective policy remains `admin_only` with
+  `literature-review-lead` as administrator. Each session has a private 0600
+  rollback receipt outside the install directory.
+- The service returned HTTP 200 / overall ok and seven profile authorities
+  reported no active work. No model turn, group message or production memory
+  write was submitted. The failed save instruction was not replayed.
+
+See `shared-tools-repair-deployment.json` for the metadata-only acceptance record.
+The immutable code rollback target is `fcfd7b404768510fcf9e87304ee165d48c56ca1a`.
+For session-policy rollback, use the same authorized management RPC with
+`action=rollback` while the applied policy remains unchanged; do not restore an
+old database over newer chat history. Package backups are retained privately at
+`/srv/agent/backups/shared-tools-repair-0.1.23-20261206-4ce4350a36ba`.
