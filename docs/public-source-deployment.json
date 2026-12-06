@@ -1,0 +1,558 @@
+{
+  "ok": true,
+  "checked_at_utc": "2026-12-06T00:49:22.846265+00:00",
+  "version": "0.1.13",
+  "build": "shared-memory-public-source-0.1.13-20261206",
+  "rpc": "plugin.hermes-group-project-binding.group-binding.agent",
+  "profiles": [
+    {
+      "profile": "project-memory-test",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "project-memory-test-2",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "default",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 2,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "literature-researcher",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "literature-review-lead",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "papercritic",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "paperwriter",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "personalassistant-hub",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    },
+    {
+      "profile": "slave",
+      "hashes_match": true,
+      "installed_sha256": {
+        "INSTALL.md": "9e129edcc6b10c9aabc3a7ea6b3ea5503189abae580b04e584d541e866067d16",
+        "README.md": "ef841fc62f12c470420837b10b03c1d7fe63dc64d63febbbc230ef6ddeebde5f",
+        "__init__.py": "ab4ae0624e2a49c58c8e9abae022333e38aff9c54c09c81ba5632f6f212352c1",
+        "agent_profiles.py": "45820fa844b5a440d5516fbe132d7722fd8a3180edbddb69366f4d04b5af4b70",
+        "binding.py": "78394cc6a21f50a5ade6ef4d9f0f2eb4fee751ff588635087ac8d7250c6b76e4",
+        "core_metadata.py": "4d569be95716a88c21717757b433c3aa6f7ac25eeff6d36c59074d941988cdcf",
+        "desktop/plugin.js": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+        "memory_assets.py": "4efa55a9fd31b71aecd19997c0e89897979dd9df7f93e785924a36b81c4355f7",
+        "memory_management.py": "50c800e7c9711474edb91b7eb77681013ada36b8a0a5900bebc75678d0336bad",
+        "memory_scope_transaction.py": "0027c2a7fca172e45802241c77e4dc3ac65166e777f08506a7be9ffa91296c32",
+        "memory_status.py": "3aa998711e8a6752392544863e2277061358b897e954483b2018f738b108840f",
+        "memory_status_source.py": "c3c3ce6525a4b379a5fb375d82c6f261b2ba55606783549e70b19901913c87aa",
+        "owner_auth.py": "4d8b7efcbd656344e984bd4e8fb852de401bf025f2d0ff079d7810ddcb4ec1e4",
+        "plugin.yaml": "72fba27b187f5c81d40c2a41dbaade61dcae759b5782bfccf154f614f7eb567c",
+        "runtime_logs.py": "ef90ffff1cfce527563e745ab4960dbd4bee8889b60ec3e8f9d65aec0e413003",
+        "shared_memory_access.py": "a53f1ae284e97fe065504b21ab2c1facf3b1ec06dabb1a085c8d3be7e9fe93b4",
+        "shared_memory_activation.py": "459ceb4df18bd4b81579c48c52ed0f9f1152c8bfef3e71ae21932a0b40587f26",
+        "shared_memory_runtime.py": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41",
+        "shared_memory_source.py": "abd0b6c4dfd30a0caf900f242c47ef0115a0fb42b531ad476e718623a635a0f4",
+        "shared_memory_tools.py": "dc5fbd7d382ca6d53fa6b73f109eabc89a7573eed2aeb35b0a8e8c985b4bf454",
+        "RELEASE-MANIFEST.json": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049"
+      },
+      "options_match_backup": true,
+      "options_bytes_match_backup": true,
+      "bindings": [
+        {
+          "matches": true,
+          "before_count": 9,
+          "after_count": 9,
+          "before_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b",
+          "after_sha256": "1e6e8657864356a277a278215a400438d093010886c69d72710633c113d97c8b"
+        },
+        {
+          "matches": true,
+          "before_count": 0,
+          "after_count": 0,
+          "before_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "after_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      ],
+      "bindings_match_backup": true,
+      "current_build_events": 1,
+      "new_build_event_observed_during_reload": true,
+      "gateway_rpc": {
+        "registered": true,
+        "version": "0.1.13",
+        "probe_refusal": "owner session_id is required"
+      }
+    }
+  ],
+  "native_metadata": {
+    "agents": {
+      "matches": true,
+      "count": 6,
+      "changed_count": 0,
+      "before_sha256": "f4cbebb471b64fbb660bb131a3ad468b55f3782bd353e8c23785baf88b7366fd",
+      "after_sha256": "f4cbebb471b64fbb660bb131a3ad468b55f3782bd353e8c23785baf88b7366fd"
+    },
+    "fixed_assets": {
+      "matches": true,
+      "count": 6,
+      "changed_count": 0,
+      "before_sha256": "c114a155ffd5a7008d902b053d376da6bd09f64d99ebbe281f8c6f77832da382",
+      "after_sha256": "c114a155ffd5a7008d902b053d376da6bd09f64d99ebbe281f8c6f77832da382"
+    },
+    "assets": {
+      "matches": true,
+      "count": 6,
+      "changed_count": 0,
+      "before_sha256": "a55218d16b5449137b854cb72bc96845aaef9995f0e1227bdd56b254171aa576",
+      "after_sha256": "a55218d16b5449137b854cb72bc96845aaef9995f0e1227bdd56b254171aa576"
+    }
+  },
+  "desktop": {
+    "sha256": "72356afdf80eb3682e1d5d19709bce6844b4dfb1779f7b927a9443e519115db3",
+    "matches": true,
+    "marker_matches": true,
+    "ownership_matches": true
+  },
+  "runtime": {
+    "gateway": {
+      "pid": 297,
+      "active_agents": 0,
+      "active_work": 0
+    },
+    "dashboard": {
+      "pid": 176885,
+      "http_status": 200,
+      "rendezvous_consistent": true
+    }
+  },
+  "dashboard_restart": {
+    "service": "/run/service/dashboard",
+    "before": {
+      "dashboard": {
+        "pid": 139287,
+        "http_status": 200,
+        "rendezvous_consistent": true
+      },
+      "gateway": {
+        "pid": 297,
+        "active_agents": 0,
+        "active_work": 0
+      }
+    },
+    "after": {
+      "dashboard": {
+        "pid": 176885,
+        "http_status": 200,
+        "rendezvous_consistent": true
+      },
+      "gateway": {
+        "pid": 297,
+        "active_agents": 0,
+        "active_work": 0
+      }
+    },
+    "http_activation_route": {
+      "attempted": false,
+      "known_prior_refusal": "401/no_cookie"
+    },
+    "checked_at_utc": "2026-12-06T00:48:39.868222+00:00"
+  },
+  "gateway_pid_consistent_with_reload": true,
+  "dashboard_matches_restart": true,
+  "desktop_reconciled_by_helper": true,
+  "backup_run_dir": "/srv/agent/backups/public-source-0.1.13-20261206",
+  "manifest_sha256": "6deaf150513e334f5c2a041679d028c7f420c27d62283783d322f2f3b681d049",
+  "production_turns_or_profile_edits_exercised": false
+}
