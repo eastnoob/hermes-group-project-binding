@@ -927,14 +927,14 @@ function RoleClaimPanel() {
 
   const loadMemoryStatus = async id => {
     const requestId = memoryStatusEpoch.current.next()
-    setMemoryStatusMessage('正在读取记忆处理状态…')
+    setMemoryStatusMessage('正在读取自动 L1 观察记录…')
     try {
       const value = await groupQuery(id, { action: 'memory-status', limit: 20 })
       if (!memoryStatusEpoch.current.isCurrent(requestId)) return
       const statuses = memoryStatusItems(value)
       setMemoryStatuses(statuses)
       if (value?.notice_mode === 'verbose' || value?.notice_mode === 'concise') setNoticeMode(value.notice_mode)
-      setMemoryStatusMessage(statuses.length ? `已加载 ${statuses.length} 条状态` : '当前没有记忆处理状态')
+      setMemoryStatusMessage(statuses.length ? `已加载 ${statuses.length} 条自动 L1 观察记录` : '当前没有自动 L1 观察记录')
     } catch (error) {
       if (!memoryStatusEpoch.current.isCurrent(requestId)) return
       setMemoryStatuses([])
@@ -1030,6 +1030,10 @@ function RoleClaimPanel() {
     content_ready: '长期记忆已形成，读取待验证', verified: '共享读取已验证',
     reconciling: '写入结果待对账', failed: '失败',
   }[status] || status || '待验证')
+  const observationStateLabel = status => ({
+    queued: '等待观察', processing: '观察中', updated: '观察窗口内发现 L1 写入',
+    no_change: '未观察到新增', unknown_timeout: '写入情况未确认', failed: '观察失败',
+  }[status] || '观察状态未知')
   const noticeStateLabel = status => ({
     sent: '已发送', failed: '发送失败', unknown: '发送结果未知', sending: '发送中',
     pending: '等待发送', silent: '本次无需提示', disabled: '未启用',
@@ -1373,7 +1377,8 @@ function RoleClaimPanel() {
       ),
     ),
     roomId && h('div', { style: SECTION_STYLE },
-      h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '5. 记忆状态'),
+      h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '5. 自动 L1 观察记录'),
+      h('p', { style: { margin: '0 0 8px', fontSize: 12, color: '#6b7280' } }, '此处展示各 Agent 自动 L1 提取的历史观察；源事件是观察的触发点，同一批写入可能出现在多个观察窗口中。公共记忆提交回执显示在上方公共记忆区域。'),
       h(SelectField, {
         label: '记忆提示级别',
         value: noticeMode,
@@ -1383,17 +1388,21 @@ function RoleClaimPanel() {
         h('option', { value: 'concise' }, '简洁：只显示写入数量'),
         h('option', { value: 'verbose' }, '详细：显示插件脱敏预览'),
       ),
-      h(Button, { onClick: () => loadMemoryStatus(roomId) }, '刷新记忆状态'),
+      h(Button, { onClick: () => loadMemoryStatus(roomId) }, '刷新观察记录'),
+      h('div', { style: { marginTop: 6, fontSize: 12, color: '#6b7280' } }, '刷新仅重新读取历史记录，不触发提取，也不重新查询腾讯；已结束的观察窗口不会重新开启。'),
       memoryStatusMessage && h('div', { role: 'status', style: { margin: '10px 0', color: '#4b5563' } }, memoryStatusMessage),
       memoryStatuses.map(row => h('div', {
         key: `${row.key?.room_id || 'room'}-${row.key?.authority_epoch || 'epoch'}-${row.key?.source_event_seq || 'event'}-${row.key?.binding_revision || 'revision'}-${row.key?.member_id || 'member'}`,
-        style: { margin: '8px 0', padding: '10px 12px', borderRadius: 8, backgroundColor: row.status === 'failed' || row.status === 'unknown_timeout' ? '#fef2f2' : '#eff6ff' },
+        style: { margin: '8px 0', padding: '10px 12px', borderRadius: 8, backgroundColor: row.status === 'failed' ? '#fef2f2' : row.status === 'unknown_timeout' ? '#fffbeb' : '#eff6ff' },
       },
-        h('div', { style: { fontWeight: 600 } }, `${row.key?.member_id || '未知角色'} · ${row.status || 'unknown'}`),
+        h('div', { style: { fontWeight: 600 } }, `${row.key?.member_id || '未知角色'} · ${observationStateLabel(row.status)}`),
+        row.key?.source_event_seq != null && h('div', { style: { fontSize: 12, color: '#6b7280' } }, `源事件编号：${row.key.source_event_seq}`),
+        row.status === 'unknown_timeout' && h('div', { style: { fontSize: 12, color: '#92400e' } }, '观察窗口内未取得本轮提取完成凭据，不能判断是否写入。'),
+        row.error_code === 'memory_observation_timeout' && h('div', { style: { fontSize: 12, color: '#6b7280' } }, '观察窗口已结束'),
         h('div', { style: { fontSize: 12, color: '#4b5563' } }, `层级：${row.layer || '未确认'}${row.panel_only ? ' · 面板模式' : ''}`),
         row.notice_status && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `群汇报：${noticeStateLabel(row.notice_status)}${row.notice_error_code ? ' · ' + row.notice_error_code : ''}`),
         h('div', { style: { fontSize: 12, color: '#6b7280' } }, `更新时间：${row.updated_at ? new Date(row.updated_at * 1000).toLocaleString() : '未知'}`),
-        row.error_code && h('div', { style: { fontSize: 12, color: '#b91c1c' } }, `错误：${row.error_code}`),
+        row.error_code && h('div', { style: { fontSize: 12, color: row.status === 'failed' ? '#b91c1c' : '#6b7280' } }, `${row.status === 'failed' ? '错误' : '技术详情'}：${row.error_code}`),
       )),
     ),
     message && h('div', { role: 'status', style: { marginTop: 20, padding: '12px 14px', borderRadius: 8, backgroundColor: message.startsWith('插件命令出错') || message.startsWith('Error') ? '#fef2f2' : '#eff6ff', color: '#1f2937', whiteSpace: 'pre-wrap' } }, message)

@@ -11,7 +11,7 @@ from memory_status import (
     MemoryObservationKey, MemoryStatusCoordinator, MemoryStatusNotifier,
     MemoryStatusStore, TurnObservationContext,
 )
-from memory_status_source import MemoryCheckResult
+from memory_status_source import CoreGenerationLogMemoryStatusSource, MemoryCheckResult
 
 
 def context():
@@ -84,6 +84,71 @@ class MemoryStatusTests(unittest.TestCase):
         for thread in list(coordinator._polling.values()):
             thread.join(3)
         self.assertEqual(observed, ['bound-group-session', 'bound-group-session'])
+
+    def observe_native_source(self, *, ready_after=None, read_error=False):
+        now = [100.0]
+        list_times = []
+        calls = []
+        scope = {'team_id': 'team', 'agent_id': 'agent', 'task_id': 'task',
+                 'conversation_id': 'session'}
+
+        def request(method, path, **kwargs):
+            calls.append((method, path))
+            if path == '/v3/atomic/query':
+                return {'data': {'items': []}}
+            if path == '/v3/memory-generation-log/list':
+                list_times.append(now[0])
+                if read_error:
+                    raise RuntimeError('native read failed')
+                ready = ready_after is not None and now[0] >= 100.0 + ready_after
+                items = [{'log_id': 'generation', 'finished_at_ms': (100.0 + ready_after) * 1000}] if ready else []
+                return {'data': {'items': items}}
+            if path == '/v3/memory-generation-log/get':
+                return {'data': {'team_id': 'team', 'agent_id': 'agent', 'task_id': 'task',
+                                 'session_id': 'session', 'output_refs': [{'record_id': 'new-record'}]}}
+            raise AssertionError('unexpected native operation: ' + path)
+
+        def advance(seconds):
+            now[0] += seconds
+
+        source = CoreGenerationLogMemoryStatusSource(request, clock=lambda: now[0], sleep=advance)
+        coordinator = MemoryStatusCoordinator(
+            store=MemoryStatusStore(self.path, clock=lambda: now[0]), source=source,
+            clock=lambda: now[0], require_prepared_baseline=True,
+        )
+        ctx = TurnObservationContext('bot_room', 'room', 1, 4, 'revision', ('alice',),
+                                     {'alice': scope}, observed_after=100.0)
+        coordinator.prepare(ctx)
+        coordinator.observe(ctx)
+        for thread in list(coordinator._polling.values()):
+            thread.join(3)
+            self.assertFalse(thread.is_alive())
+        return coordinator.store.get(coordinator._key(ctx, 'alice')), list_times, calls, now[0]
+
+    def test_default_window_observes_native_write_after_ten_minute_idle(self):
+        row, list_times, calls, finished = self.observe_native_source(ready_after=610)
+        self.assertEqual(row['status'], 'updated')
+        self.assertEqual(row['layer'], 'L1')
+        self.assertEqual(row['new_ids'], ['new-record'])
+        self.assertEqual(list_times[0], 100.0)
+        self.assertLessEqual(len(list_times), 45)
+        self.assertGreaterEqual(finished, 710.0)
+        self.assertLessEqual(finished, 730.0)
+        self.assertEqual(calls.count(('POST', '/v3/atomic/query')), 1)
+
+    def test_default_window_without_completion_stays_unknown_with_bounded_reads(self):
+        row, list_times, _calls, finished = self.observe_native_source()
+        self.assertEqual(row['status'], 'unknown_timeout')
+        self.assertEqual(row['error_code'], 'memory_observation_timeout')
+        self.assertEqual(finished, 1000.0)
+        self.assertEqual(list_times, [100.0 + 20 * index for index in range(45)])
+
+    def test_native_read_error_still_fails_immediately(self):
+        row, list_times, _calls, finished = self.observe_native_source(read_error=True)
+        self.assertEqual(row['status'], 'failed')
+        self.assertEqual(row['error_code'], 'memory_generation_log_error')
+        self.assertEqual(list_times, [100.0])
+        self.assertEqual(finished, 100.0)
 
     def test_independent_store_instances_merge_and_refresh(self):
         first, second = MemoryStatusStore(self.path), MemoryStatusStore(self.path)

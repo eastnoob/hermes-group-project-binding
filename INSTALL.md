@@ -11,6 +11,12 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.20 aligns automatic L1 observation with the deployed native
+ten-minute idle trigger: observe for fifteen minutes, polling every twenty
+seconds, at most 45 polls. Historical unknown outcomes remain unknown; the
+panel distinguishes them from read errors and from public save receipts.
+Refreshing this panel reads local history and does not restart extraction.
+
 Version 0.1.19 adds owner-selectable `admin_only` / `all_members` writing,
 native generic Agent guidance synchronization on explicit owner actions, and
 durable review receipts for non-administrator submissions. Upgrading preserves

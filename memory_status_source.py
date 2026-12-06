@@ -275,6 +275,8 @@ class CoreGenerationLogMemoryStatusSource:
         self,
         observation: MemoryObservation,
         baseline_ids: frozenset[str] | MemoryBaseline | None = None,
+        *,
+        _seen_logs: set[str] | None = None,
     ) -> MemoryCheckResult:
         observed_at = float(self._clock())
         if isinstance(baseline_ids, MemoryBaseline):
@@ -288,12 +290,16 @@ class CoreGenerationLogMemoryStatusSource:
                 if finished < observation.observed_after:
                     continue
                 log_id = candidate.get("log_id")
-                if not log_id:
+                if not log_id or (_seen_logs is not None and str(log_id) in _seen_logs):
                     continue
                 detail_response = self._request(
                     "GET", "/v3/memory-generation-log/get", params={"log_id": str(log_id)}
                 )
                 detail = self._data(detail_response, error_code="memory_generation_log_error")
+                # Terminal generation logs are immutable. Keep only IDs within
+                # this observation, never raw content or shared cross-turn state.
+                if _seen_logs is not None and len(_seen_logs) < 1024:
+                    _seen_logs.add(str(log_id))
                 if not self._scope_matches(observation, detail):
                     continue
                 new_ids.update(set(self._output_ids(detail)) - set(baseline))
@@ -322,8 +328,9 @@ class CoreGenerationLogMemoryStatusSource:
         interval: float = 2.0,
     ) -> MemoryCheckResult:
         interval = max(0.01, float(interval))
+        seen_logs: set[str] = set()
         while float(self._clock()) < float(deadline):
-            result = self.poll(observation, baseline_ids)
+            result = self.poll(observation, baseline_ids, _seen_logs=seen_logs)
             if result.status in {"updated", "no_change", "failed"}:
                 return result
             remaining = float(deadline) - float(self._clock())

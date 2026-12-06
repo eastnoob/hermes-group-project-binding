@@ -65,13 +65,14 @@ function synthetic(exports) {
 async function openPanel(t, replyToAgent, memoryOptions = {}) {
   const agentCalls = []
   const memoryCalls = []
+  const queryCalls = []
   let currentMemoryBinding = memoryOptions.memoryBinding ?? { confirmed: false }
   let currentMemoryAssets = memoryOptions.memoryAssets ?? []
   const queryReplies = {
     catalog: { room: { members: [member] }, catalog: [{ team: { team_id: teamId }, tasks: [{ task_id: taskId }] }] },
     roles: { room: { members: [member] }, options: roleOptions },
     'memory-assets': { assets: currentMemoryAssets },
-    'memory-status': { statuses: [] },
+    'memory-status': { statuses: memoryOptions.memoryStatuses ?? [] },
   }
   const unexpectedCalls = []
   const host = {
@@ -81,6 +82,7 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
         return { sessions: [{ source: 'bot_room', room_id: roomId, session_id: sessionId }] }
       }
       if (method === `${rpcPrefix}query` && Object.hasOwn(queryReplies, params.action)) {
+        queryCalls.push(params)
         if (params.action === 'memory-assets') return wrap({ assets: currentMemoryAssets })
         return wrap(queryReplies[params.action])
       }
@@ -164,13 +166,15 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
   const status = () => renderer.root.findAllByProps({ role: 'status' }).map(node => node.children.join('')).join('\n')
   const visibleText = () => renderer.root.findAll(node => typeof node.type === 'string')
     .flatMap(node => node.children.filter(child => typeof child === 'string')).join('\n')
+  const textNode = text => renderer.root.findAll(node => typeof node.type === 'string')
+    .find(node => node.children.length === 1 && node.children[0] === text)
   const optionText = value => byLabel(`${member.profile} 的角色`).findAllByType('option')
     .find(option => option.props.value === value).children.join('')
 
   await change('项目 Task', taskId)
   assert.equal(byLabel(`${member.profile} 的角色`).props.value, firstLink)
   assert.deepEqual(agentCalls, [])
-  return { agentCalls, memoryCalls, byLabel, button, buttons, change, click, optionText, status, unmount, visibleText }
+  return { agentCalls, memoryCalls, queryCalls, byLabel, button, buttons, change, click, optionText, status, textNode, unmount, visibleText }
 }
 
 const roleLabel = `${member.profile} 的角色`
@@ -196,6 +200,84 @@ function sharedBinding(policy = { writer_member_id: member.member_id, policy_ver
     ...overrides,
   }
 }
+
+test('automatic L1 timeout is an amber inconclusive observation with its historical source event', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryStatuses: [{
+      key: { room_id: roomId, member_id: member.member_id, source_event_seq: 314 },
+      status: 'unknown_timeout', layer: 'L1', error_code: 'memory_observation_timeout',
+    }],
+  })
+
+  const heading = panel.textNode(`${member.member_id} · 写入情况未确认`)
+  assert.ok(heading, 'Expected an inconclusive Chinese observation label')
+  assert.equal(heading.parent.props.style.backgroundColor, '#fffbeb')
+  assert.match(panel.visibleText(), /观察窗口内未取得本轮提取完成凭据，不能判断是否写入/)
+  assert.match(panel.visibleText(), /观察窗口已结束/)
+  assert.match(panel.visibleText(), /源事件编号：314/)
+  const detail = panel.textNode('技术详情：memory_observation_timeout')
+  assert.ok(detail, 'Keep the stored code available for diagnosis')
+  assert.notEqual(detail.props.style.color, '#b91c1c')
+  assert.doesNotMatch(panel.visibleText(), /错误：memory_observation_timeout/)
+})
+
+test('a real automatic L1 observation failure retains its red failure card and original error code', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryStatuses: [{
+      key: { room_id: roomId, member_id: member.member_id, source_event_seq: 315 },
+      status: 'failed', error_code: 'memory_generation_log_error',
+    }],
+  })
+
+  const heading = panel.textNode(`${member.member_id} · 观察失败`)
+  assert.ok(heading, 'Expected a Chinese failure label')
+  assert.equal(heading.parent.props.style.backgroundColor, '#fef2f2')
+  assert.equal(panel.textNode('错误：memory_generation_log_error').props.style.color, '#b91c1c')
+})
+
+test('a confirmed automatic L1 observation shows a Chinese write-evidence label', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryStatuses: [{
+      key: { room_id: roomId, member_id: member.member_id, source_event_seq: 316 },
+      status: 'updated', layer: 'L1', new_ids: ['native-record'],
+    }],
+  })
+
+  const heading = panel.textNode(`${member.member_id} · 观察窗口内发现 L1 写入`)
+  assert.ok(heading, 'Expected confirmed L1 evidence to stay distinct from unknown and failed')
+  assert.equal(heading.parent.props.style.backgroundColor, '#eff6ff')
+  assert.match(panel.visibleText(), /源事件编号：316/)
+})
+
+test('refreshing automatic L1 history only rereads records and keeps public memory receipts and controls independent', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(undefined, { shared_requests: [
+      { request_id: 'public-receipt', status: 'verified', admin_review: 'pending' },
+    ] }),
+    memoryStatuses: [{
+      key: { room_id: roomId, member_id: member.member_id, source_event_seq: 317 },
+      status: 'unknown_timeout', error_code: 'memory_observation_timeout',
+    }],
+    onMemoryAction: async () => ({ response: { guidance_sync: { status: 'complete', agents: {
+      [firstAgent]: { status: 'unchanged', refresh: { status: 'no_sessions' } },
+    } } } }),
+  })
+
+  assert.match(panel.visibleText(), /5\. 自动 L1 观察记录/)
+  assert.match(panel.visibleText(), /各 Agent 自动 L1.*公共记忆提交回执显示在上方公共记忆区域/)
+  assert.match(panel.visibleText(), /刷新仅重新读取历史记录，不触发提取，也不重新查询腾讯/)
+  const before = panel.queryCalls.filter(call => call.action === 'memory-status').length
+  await panel.click('刷新观察记录')
+  assert.equal(panel.queryCalls.filter(call => call.action === 'memory-status').length, before + 1)
+  assert.match(panel.status(), /已加载 1 条自动 L1 观察记录/)
+  assert.match(panel.visibleText(), /写入情况未确认/)
+  assert.match(panel.visibleText(), /提交：public-receipt/)
+  assert.match(panel.visibleText(), /共享读取已验证/)
+  assert.match(panel.visibleText(), /待管理员查询确认/)
+  assert.deepEqual(panel.memoryCalls, [])
+  await panel.click(syncSharedGuidanceLabel)
+  assert.equal(panel.memoryCalls[0].action, 'sync-shared-memory-guidance')
+})
 
 test('asset cards show the native Hub millisecond timestamp in local time', async t => {
   const timestamp = 1796427135602

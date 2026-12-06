@@ -45,6 +45,31 @@ class SourceTests(unittest.TestCase):
         }]})
         self.assertEqual(source.poll(observation, frozenset({'old-record'})).status, 'no_change')
 
+    def test_wait_reuses_unrelated_terminal_log_details_but_checks_new_logs(self):
+        now = [100.0]
+        details = []
+
+        def request(_method, path, **kwargs):
+            if path.endswith('/list'):
+                items = [{'log_id': 'other', 'finished_at_ms': 101000}]
+                if now[0] >= 710:
+                    items.append({'log_id': 'ours', 'finished_at_ms': 710000})
+                return {'data': {'items': items}}
+            log_id = kwargs['params']['log_id']
+            details.append(log_id)
+            return {'data': {'team_id': 'team', 'agent_id': 'agent' if log_id == 'ours' else 'other-agent',
+                             'task_id': 'task', 'session_id': 'session',
+                             'output_refs': [{'record_id': log_id + '-record'}]}}
+
+        def advance(seconds):
+            now[0] += seconds
+
+        source = CoreGenerationLogMemoryStatusSource(request, clock=lambda: now[0], sleep=advance)
+        result = source.wait_for_terminal(self.observation(), frozenset(), deadline=1000, interval=20)
+        self.assertEqual(result.status, 'updated')
+        self.assertEqual(result.new_ids, ('ours-record',))
+        self.assertEqual(details, ['other', 'ours'])
+
 
 if __name__ == '__main__':
     unittest.main()

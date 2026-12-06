@@ -131,7 +131,11 @@ class TurnObservationContext:
 
 
 class MemoryStatusCoordinator:
-    """Deduplicate member callbacks and keep group notifications single-shot."""
+    """Deduplicate callbacks; allow the native ten-minute idle trigger to run.
+
+    The default fifteen-minute window makes at most 45 polls, as did the old
+    ninety-second/two-second schedule. It does not force native extraction.
+    """
 
     def __init__(
         self,
@@ -140,8 +144,8 @@ class MemoryStatusCoordinator:
         notifier=None,
         source=None,
         clock=time.time,
-        deadline_seconds: float = 90.0,
-        interval_seconds: float = 2.0,
+        deadline_seconds: float = 900.0,
+        interval_seconds: float = 20.0,
         require_prepared_baseline: bool = False,
     ) -> None:
         self.store = store
