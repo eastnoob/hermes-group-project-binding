@@ -1,19 +1,19 @@
 {
   "manifest_version": 1,
   "plugin": "hermes-group-project-binding",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "files": [
     {
       "path": "INSTALL.md",
-      "sha256": "46c7cc14b0e592e4e13c7c28d907bcdd64391c1971e0a2b490c273d4706455b6"
+      "sha256": "be6b79ad850b616c6b44292d118d1b1b9f9bd40b4aaeb5ec3e5840499b0ca39c"
     },
     {
       "path": "README.md",
-      "sha256": "93d208f9d946ae9dabb16edd37800dfe229034995096a58a3231cbcc5128ad0d"
+      "sha256": "0628cddc2cb7f2a542b09342ba8d1d5409ec94ad161f73b6894cccc8fc74b6aa"
     },
     {
       "path": "__init__.py",
-      "sha256": "8e2c28c7e4fed7c00b9794e00f05192ca86ed2fe56e48c28fc67273b8f3eb56c"
+      "sha256": "ffd70fcf176d1d0dc883dd13edb9c29d711c7163998302b1c9eed0b356565c2d"
     },
     {
       "path": "agent_profiles.py",
@@ -57,7 +57,7 @@
     },
     {
       "path": "plugin.yaml",
-      "sha256": "eef723b8c022e00ee9875bec967d9622678ef0db7dc1ee72f8f81d5b8c1e6430"
+      "sha256": "9bc825d644f77fa7b314161364c4f5d6f07c1d1d12b8ab1b0c74043221ecab59"
     },
     {
       "path": "runtime_logs.py",
@@ -78,6 +78,10 @@
     {
       "path": "shared_memory_runtime.py",
       "sha256": "ba9beadf39ce4bf5248177f5d3d1cdb96b1f51d0f910b524e1880d9fb56d2d41"
+    },
+    {
+      "path": "shared_memory_session_repair.py",
+      "sha256": "1bccce79710ea555c8a4ed962858b95a9de2e1ca7c9f5854a543ebdbaded510e"
     },
     {
       "path": "shared_memory_source.py",

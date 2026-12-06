@@ -19,6 +19,7 @@ import contextvars
 import threading
 
 try:
+    from .shared_memory_session_repair import group_shared_memory_session_repair_rpc
     from .agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
     from .shared_memory_guidance import sync_group_guidance
     from .shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
@@ -29,6 +30,7 @@ try:
     from .binding import preserve_shared_memory_settings
     from .memory_scope_transaction import save_scope_update, recover_scope_update
 except ImportError:
+    from shared_memory_session_repair import group_shared_memory_session_repair_rpc
     from agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
     from shared_memory_guidance import sync_group_guidance
     from shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
@@ -180,7 +182,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "submit-feedback-0.1.22-20261206"
+BUILD_ID = "shared-tools-repair-0.1.23-20261206"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -2387,6 +2389,7 @@ def register(ctx):
     ctx.register_rpc("group-binding.setup", group_binding_setup_rpc)
     ctx.register_rpc("group-binding.agent", group_binding_agent_rpc)
     ctx.register_rpc("group-binding.memory", group_binding_memory_rpc)
+    ctx.register_rpc("group-binding.repair-tools", group_shared_memory_session_repair_rpc)
     ctx.register_command(
         "group-binding",
         group_binding_command,

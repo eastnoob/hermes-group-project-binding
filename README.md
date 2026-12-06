@@ -154,6 +154,14 @@ identity and the destination from the authenticated turn and confirmed room
 binding. The tools accept no room, Team, Task, Agent, or source override.
 In `admin_only`, other members' save attempts are rejected by the backend.
 
+If an older group reports that these tools are missing, check its canonical
+session's `tools.show` on the correct profile authority. Hermes freezes group
+toolsets when it creates a session, so registering tools after that date does
+not update the existing session. Version 0.1.23 includes a guarded, one-time
+management repair that preserves the session and its history; see `INSTALL.md`.
+This is separate from selecting the administrator or refreshing Tencent's Agent
+profile cache.
+
 Saving permissions can synchronize one generic managed block into the bound
 native Agent prompts. It preserves existing profile text and contains no room
 administrator identity. Cache refresh and partial failures are reported

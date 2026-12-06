@@ -11,6 +11,17 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.23 adds a one-time native migration for group sessions created before
+the shared-memory toolset was installed. An authenticated owner can audit/apply
+it through `plugin.hermes-group-project-binding.group-binding.repair-tools`
+with the existing canonical `session_id` and `action` (`audit`, `apply`, or
+`rollback`). Attach to that session's own profile authority. The migration adds
+only `group_shared_memory`, preserves chat history and other session policy,
+and refuses explicit tool selections/disables or busy sessions. It stores a
+private rollback receipt and publishes the change into the existing Gateway;
+no model turn or per-turn refresh is added. See
+`docs/shared-tools-repair-release.md` for the verified scope and evidence.
+
 Version 0.1.20 aligns automatic L1 observation with the deployed native
 ten-minute idle trigger: observe for fifteen minutes, polling every twenty
 seconds, at most 45 polls. Historical unknown outcomes remain unknown; the
@@ -45,9 +56,10 @@ surface from the same commit. Restart or use the host's supported plugin reload
 after replacing the backend. Verify `group_shared_memory_save` and
 `group_shared_memory_status` are available in participating profiles; Hermes
 enables new plugin toolsets by default, unless the owner explicitly disables
-them. The toolset is named `group_shared_memory`. In the audited production
-host these tools are present in existing group sessions and discoverable with
-`tool_search`; the 0.1.18 instruction needs no Tencent session cache reset.
+them. The toolset is named `group_shared_memory`. Profile registration alone
+does not prove an existing group's frozen session policy includes that toolset:
+verify `tools.show` using the group's actual canonical session and profile.
+Older frozen policies require the 0.1.23 migration even after a plugin reload.
 
 Public saves require the backend's existing Core service credential and a
 reachable read-only Bridge endpoint. Configure these outside GitHub:
