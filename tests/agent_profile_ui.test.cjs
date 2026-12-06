@@ -181,6 +181,35 @@ const openLabel = '编辑已有 Agent'
 const saveLabel = '保存 Agent 资料'
 const retryRefreshLabel = '重试会话刷新'
 
+test('asset cards show the native Hub millisecond timestamp in local time', async t => {
+  const timestamp = 1796427135602
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: {
+      confirmed: true, can_manage: true,
+      scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+    },
+    memoryAssets: [{ id: 'mem-timestamp', title: 'Native Hub asset', updated_at_ms: timestamp }],
+  })
+  assert.ok(panel.visibleText().includes(`更新时间：${new Date(timestamp).toLocaleString()}`))
+})
+
+test('asset timestamps retain ISO compatibility and identify missing or invalid values', async t => {
+  const timestamp = '2026-12-04T23:32:15.602Z'
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: {
+      confirmed: true, can_manage: true,
+      scope: { team_id: teamId, task_id: taskId, shared_memory_bindings: [] },
+    },
+    memoryAssets: [
+      { id: 'mem-iso', updated_at_ms: null, updated_at: timestamp },
+      { id: 'mem-missing', updated_at_ms: 0 },
+      { id: 'mem-invalid', updated_at_ms: Number.NaN, updated_at: 'invalid date' },
+    ],
+  })
+  assert.ok(panel.visibleText().includes(`更新时间：${new Date(timestamp).toLocaleString()}`))
+  assert.equal(panel.visibleText().split('更新时间：未提供').length - 1, 2)
+})
+
 test('existing memory assets show project binding controls without opening advanced settings', async t => {
   const assetId = 'mem-existing-team-asset'
   const panel = await openPanel(t, () => wrap(profile()), {

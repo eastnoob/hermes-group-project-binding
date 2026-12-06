@@ -218,6 +218,20 @@ function memoryStatusItems(value) {
   return []
 }
 
+function memoryAssetUpdatedAt(asset) {
+  const milliseconds = asset?.updated_at_ms
+  if (typeof milliseconds === 'number' && Number.isFinite(milliseconds) && milliseconds > 0) {
+    const date = new Date(milliseconds)
+    if (Number.isFinite(date.getTime())) return date.toLocaleString()
+  }
+  for (const value of [asset?.last_updated, asset?.updated_at]) {
+    if (typeof value !== 'string' || !value.trim()) continue
+    const date = new Date(value)
+    if (Number.isFinite(date.getTime())) return date.toLocaleString()
+  }
+  return '未提供'
+}
+
 const PANEL_STYLE = {
   padding: 24,
   maxWidth: 820,
@@ -1245,7 +1259,7 @@ function RoleClaimPanel() {
           h('div', { style: { marginTop: 4, fontSize: 13, fontWeight: 600, color: binding ? '#166534' : '#92400e' } }, binding
             ? `状态：已绑定到本项目 · ${binding.enabled ? '已启用' : '已停用'}`
             : '状态：未绑定到本项目'),
-          h('div', { style: { fontSize: 12, color: '#6b7280' } }, `L0-L3：${JSON.stringify(asset.content_counts || asset.counts || {})} · 更新时间：${asset.last_updated || asset.updated_at || '未知'} · 最近失败：${asset.last_failure || '无'}`),
+          h('div', { style: { fontSize: 12, color: '#6b7280' } }, `L0-L3：${JSON.stringify(asset.content_counts || asset.counts || {})} · 资产更新时间：${memoryAssetUpdatedAt(asset)} · 最近失败：${asset.last_failure || '无'}`),
           binding && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `用途：${binding.purpose} · 优先级：${binding.priority} · ${binding.enabled ? '已启用' : '已停用'} · Agent：${(binding.bound_agent_ids || []).join(', ') || '无'}`),
           h('div', { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' } },
             h(Button, {

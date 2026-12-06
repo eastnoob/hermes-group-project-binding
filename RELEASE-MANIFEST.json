@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "plugin": "hermes-group-project-binding",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "files": [
     {
       "path": "INSTALL.md",
@@ -13,7 +13,7 @@
     },
     {
       "path": "__init__.py",
-      "sha256": "e583d0ddeb8d74275d99d2f1d70828b9a496fd21edf1418b38dffd356aaf6506"
+      "sha256": "a8cb19576057e125fef96097cdcf84dd60b2f9b0a0998bf389dccad44d4640fb"
     },
     {
       "path": "agent_profiles.py",
@@ -29,7 +29,7 @@
     },
     {
       "path": "desktop/plugin.js",
-      "sha256": "bd814ae9b08b926a44fed22d6f59ee0d3d1b578c6c0434f6e913b3b93014c28b"
+      "sha256": "7ded8ca988a89b5880ef18258e8a5302fc6304c1fac33580af4fa96d19e0b407"
     },
     {
       "path": "memory_assets.py",
@@ -57,7 +57,7 @@
     },
     {
       "path": "plugin.yaml",
-      "sha256": "a2c650d60a72fe314d75670d44a711e4bed9a7fbe5a8f176ef1cc130e880f34c"
+      "sha256": "04748049a066ec92a8723b3d4dc3ba1e4e29b62ce14822657398244bc7c8b0bf"
     },
     {
       "path": "runtime_logs.py",
