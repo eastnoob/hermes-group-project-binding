@@ -141,6 +141,17 @@ member, including the administrator, borrows that one source. Changing the
 administrator preserves public history; ordinary conversations continue to
 use each member's own identity and personal memory.
 
+If the Team selector shows `0` existing shared sources, that only means this
+Team has no discoverable `chat_memory-*` source for the owner. After the room
+project is confirmed, the owner can click **创建并绑定公共记忆来源** in
+**公共记忆管理员**. The action creates the canonical native source and binds it
+to all current project members; the source is empty until the administrator
+submits the first public fact. It reuses a previously created empty source after
+a retry and rolls back member allocations if the project cannot be persisted.
+
+The old `mem-*` entries are metadata placeholders. They are not selectable as
+public content sources and do not prove that Tencent has any shared memory.
+
 The UI labels this **团队可读**: the source uses Tencent's existing Team
 authorization, so other authorized Team readers may also access it. Separate
 room sources do not establish a stricter room-only ACL. Tencent's native

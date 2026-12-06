@@ -1,9 +1,13 @@
 import asyncio
+import importlib.util
 import json
 from copy import deepcopy
 from pathlib import Path
+import sys
 import tempfile
+import types
 import unittest
+from unittest.mock import AsyncMock, patch
 
 from binding import read_room_binding, replace_context_binding_notes, write_room_binding
 
@@ -117,3 +121,72 @@ class ScopeTransactionTests(unittest.TestCase):
         self.assertEqual(read_room_binding(self.directory, "room"), self.previous)
         self.assertEqual(self.host.state, host_before)
         self.assertEqual(self.host.events, events_before)
+
+    def test_memory_initialization_rejects_scope_changes_before_persisting(self):
+        fake_modules = {}
+        for name in ("hermes_cli", "tools"):
+            package = types.ModuleType(name)
+            package.__path__ = []
+            fake_modules[name] = package
+        for name, symbols in (
+            ("hermes_cli.gateway_client", {"connect_gateway": lambda *_a, **_k: None}),
+            ("hermes_cli.gateway_runtime", {"discover_gateway_endpoint": lambda *_a, **_k: None}),
+            ("hermes_cli.plugin_session", {"session_key": lambda *_a, **_k: None, "session_surface": lambda *_a, **_k: None}),
+            ("tools.approval", {"request_tool_approval": lambda *_a, **_k: None}),
+        ):
+            module = types.ModuleType(name)
+            for symbol, value in symbols.items():
+                setattr(module, symbol, value)
+            fake_modules[name] = module
+
+        plugin_spec = importlib.util.spec_from_file_location(
+            "_shared_memory_scope_test_plugin", Path(__file__).resolve().parents[1] / "__init__.py",
+        )
+        plugin = importlib.util.module_from_spec(plugin_spec)
+        with patch.dict(sys.modules, fake_modules):
+            sys.modules[plugin_spec.name] = plugin
+            try:
+                plugin_spec.loader.exec_module(plugin)
+            finally:
+                sys.modules.pop(plugin_spec.name, None)
+
+        original_scope = {
+            "space_id": "space", "room_id": "room", "authority_epoch": 1,
+            "team_id": "team", "task_id": "task",
+            "roles": {"member": {"agent_id": "agent", "conversation_id": "conversation"}},
+            "shared_memory_bindings": [],
+            "shared_memory_policy": {"writer_member_id": "member", "policy_version": 1},
+        }
+        updated_scope = {
+            **original_scope,
+            "shared_memory_source": {"asset_id": "chat_memory-team-source", "status": "ready"},
+        }
+        fresh_scope = {
+            **original_scope,
+            "shared_memory_policy": {"writer_member_id": None, "policy_version": 2},
+        }
+        record = {"scope": original_scope, "event_id": "confirmation", "authority_epoch": 1}
+        state = {"room": {"room_id": "room", "authority_epoch": 1}}
+
+        class Owner:
+            async def rpc(self, method, **_params):
+                if method != "groups.state":
+                    raise AssertionError(f"unexpected RPC {method}")
+                return state
+
+        with (
+            patch.object(plugin, "_verify_owner_rpc_context"),
+            patch.object(plugin, "_memory_record", return_value=record),
+            patch.object(plugin, "_fresh_bound_scope", return_value=fresh_scope),
+            patch.object(plugin, "save_scope_update", new_callable=AsyncMock) as save_scope,
+            patch.object(plugin, "remember_group_scope") as remember_scope,
+        ):
+            with self.assertRaisesRegex(ValueError, "project memory scope changed"):
+                asyncio.run(plugin._save_memory_scope(
+                    Owner(), {"ownerHome": "."}, state, record, updated_scope,
+                    "owner", "initialize", "owner-session",
+                    expected_scope_digest=plugin.proposal_digest(original_scope),
+                ))
+
+        save_scope.assert_not_awaited()
+        remember_scope.assert_not_called()

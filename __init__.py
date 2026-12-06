@@ -23,7 +23,7 @@ try:
     from .shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
     from .shared_memory_runtime import current_host_context
     from .shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
-    from .shared_memory_activation import activate_group_source
+    from .shared_memory_activation import activate_group_source, initialize_group_source
     from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
     from .binding import preserve_shared_memory_settings
     from .memory_scope_transaction import save_scope_update, recover_scope_update
@@ -32,7 +32,7 @@ except ImportError:
     from shared_memory_access import capture_turn_snapshot, configure_shared_memory_admin, resolve_reader_context, resolve_writer_context
     from shared_memory_runtime import current_host_context
     from shared_memory_source import shared_policy_lock, agent_profile_lock, NativeMemoryClient, list_room_requests, get_request, update_request, claim_request_notice, save_shared_content, remember_group_scope, restore_group_scope
-    from shared_memory_activation import activate_group_source
+    from shared_memory_activation import activate_group_source, initialize_group_source
     from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor
     from binding import preserve_shared_memory_settings
     from memory_scope_transaction import save_scope_update, recover_scope_update
@@ -176,7 +176,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "agent-profile-editor-0.1.12-20261206"
+BUILD_ID = "shared-memory-public-source-0.1.13-20261206"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -193,6 +193,7 @@ MEMORY_STATUS_CONTEXT_MAX = 256
 MEMORY_STATUS_CONTEXT_TTL = 86400.0
 MEMORY_MANAGEMENT_ACTIONS = {
     "configure-shared-memory-admin",
+    "initialize-shared-memory",
     "memory-create",
     "memory-bind",
     "memory-unbind",
@@ -501,15 +502,26 @@ def _memory_record(config, state, room_id):
     return record
 
 
-async def _save_memory_scope(owner, config, state, record, scope, owner_subject, request_id, session_id=None):
+async def _save_memory_scope(owner, config, state, record, scope, owner_subject, request_id,
+                             session_id=None, expected_scope_digest=None):
+    current_record = record
     if session_id:
         latest = await owner.rpc("groups.state", room_id=state["room"]["room_id"], _timeout=6)
         _verify_owner_rpc_context(latest,state['room']['room_id'],session_id,owner_subject)
         if latest.get("room", {}).get("authority_epoch") != state.get("room", {}).get("authority_epoch"):
             raise ValueError("project authority epoch changed during memory operation")
+        if expected_scope_digest is not None:
+            current_record = await asyncio.to_thread(
+                _memory_record, config, latest, state["room"]["room_id"],
+            )
+            fresh_scope = await asyncio.to_thread(
+                _fresh_bound_scope, config, latest, current_record,
+            )
+            if proposal_digest(fresh_scope) != expected_scope_digest:
+                raise ValueError("project memory scope changed during initialization; refresh before retrying")
         state = latest
-    previous = dict(record)
-    entry = dict(record)
+    previous = dict(current_record)
+    entry = dict(current_record)
     entry["scope"] = normalize_shared_memory_bindings(scope)
     if 'proposal' in entry:
         entry['proposal'] = build_role_proposal(entry['scope'])
@@ -704,13 +716,23 @@ async def _memory_management_command(config, room_id, action, payload, session_i
         asset_ids = shared_memory_binding_ids(scope, enabled_only=False)
         operation_log = load_operation_log(config, room_id)
         config["_active_memory_operation_log"] = operation_log
+        previous_operation = operation_log.get(request_id)
+        if action == "initialize-shared-memory" and isinstance(previous_operation, dict) and previous_operation.get("status") == "complete":
+            previous_asset = previous_operation.get("asset_id")
+            current_asset = (scope.get("shared_memory_source") or {}).get("asset_id")
+            if (
+                previous_operation.get("expected_scope_digest") == payload.get("expected_scope_digest")
+                and previous_asset
+                and current_asset == previous_asset
+            ):
+                return {"scope": scope, "request_id": request_id, "reused": True}
+            raise ValueError("memory operation request ID conflicts with an earlier initialization")
         operation_fingerprint = hashlib.sha256(json.dumps({
             "action": action,
             "payload": {key: value for key, value in payload.items() if key != "request_id"},
             "proposal_digest": proposal_digest(stored_scope),
             "authority_epoch": state.get("room", {}).get("authority_epoch"),
         }, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
-        previous_operation = operation_log.get(request_id)
         if isinstance(previous_operation, dict) and previous_operation.get("operation_fingerprint") not in {None, operation_fingerprint}:
             raise ValueError("memory operation request ID conflicts with an earlier operation")
         operation_log[request_id] = {
@@ -726,6 +748,53 @@ async def _memory_management_command(config, room_id, action, payload, session_i
                 config, room_id, scope.get("team_id"), asset_ids,
             ),
         }
+        if action == "initialize-shared-memory":
+            expected_digest = payload.get("expected_scope_digest")
+            if not isinstance(expected_digest, str) or expected_digest != proposal_digest(scope):
+                raise ValueError("project memory scope changed; refresh before initializing shared memory")
+            managed = [
+                operation.get("asset_id")
+                for operation in operation_log.values()
+                if isinstance(operation, dict)
+                and operation.get("action") == "create"
+                and isinstance(operation.get("asset_id"), str)
+            ]
+            native_context = {**context, "managed_placeholder_ids": managed}
+            loop = asyncio.get_running_loop()
+
+            def persist_initialized_scope(updated_scope):
+                future = asyncio.run_coroutine_threadsafe(
+                    _save_memory_scope(
+                        owner, config, state, record, updated_scope,
+                        owner_subject, request_id, session_id or None,
+                        expected_scope_digest=payload.get("expected_scope_digest"),
+                    ),
+                    loop,
+                )
+                future.result()
+
+            try:
+                result = await asyncio.to_thread(
+                    initialize_group_source,
+                    config,
+                    native_context,
+                    request_id,
+                    source_client=NativeMemoryClient(config),
+                    client=MemoryHubClient(config),
+                    persist=persist_initialized_scope,
+                )
+            except Exception:
+                save_operation_log(config, room_id, operation_log)
+                raise
+            operation_log[request_id] = {
+                **operation_log.get(request_id, {}),
+                "action": action,
+                "status": "complete",
+                "asset_id": (result.get("shared_memory_source") or {}).get("asset_id"),
+                "expected_scope_digest": payload.get("expected_scope_digest"),
+            }
+            save_operation_log(config, room_id, operation_log)
+            return {"scope": result, "request_id": request_id, "reused": False}
         if action == "memory-create":
             try:
                 result = create_and_bind_memory(

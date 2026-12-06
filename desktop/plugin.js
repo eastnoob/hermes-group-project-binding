@@ -812,7 +812,9 @@ function RoleClaimPanel() {
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
       await Promise.all([loadMemoryAssets(memoryBinding.scope.team_id), loadMemoryBinding(roomId)])
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
-      setMemoryOperationMessage('配置已保存；内容提取和共享读取另行验证')
+      setMemoryOperationMessage(action === 'initialize-shared-memory'
+        ? '腾讯公共来源已创建并绑定给本项目成员；目前为空，等待管理员首次保存。'
+        : '配置已保存；内容提取和共享读取另行验证')
     } catch (error) {
       if (!memoryActionEpoch.current.isCurrent(operationEpoch)) return
       const text = String(error).toLowerCase()
@@ -983,7 +985,7 @@ function RoleClaimPanel() {
           teams.map(item => h('option', { key: item.team.team_id, value: item.team.team_id }, `${item.team.name || '未命名 Team'} · ${item.team.team_id}`))
         ),
         h(SelectField, {
-          label: `已有团队记忆（可选，${visibleMemoryAssets.length} 个来源）`,
+          label: `已有团队共享记忆来源（可选，${visibleMemoryAssets.length} 个）`,
           value: memoryMode === 'existing' ? sharedMemoryId : '',
           disabled: !teamId || busy || setupBusy,
           onChange: event => {
@@ -992,7 +994,7 @@ function RoleClaimPanel() {
           },
           hint: memoryMode === 'existing' && sharedMemoryId
             ? '团队可读。请确认此来源中的内容适合共享。'
-            : '确认项目后，在“公共记忆管理员”选择写入 Agent；以后在群里 @管理员 保存公共约定。',
+            : '没有现成来源时，确认项目后可选择管理员，再创建并绑定新的团队来源。',
         },
           h('option', { value: '' }, '稍后配置公共记忆管理员'),
           visibleMemoryAssets.map(asset => h('option', { key: asset.id, value: asset.id }, `${asset.title || '未命名记忆'} · ${asset.id}`))
@@ -1000,7 +1002,7 @@ function RoleClaimPanel() {
         h('p', { style: { margin: '8px 0', fontSize: 13, color: '#4b5563' } },
           currentWriter
             ? `当前公共记忆管理员：@${currentWriter.handle || currentWriter.profile}。在群里说明“记为公共记忆”，由管理员调用保存工具。`
-            : '公共记忆由选定的管理员 Agent 提交。首次保存时建立独立来源，各成员自己的会话记忆继续保留。'),
+            : '公共记忆由管理员 Agent 提交。首次保存会自动建立独立来源；也可在下方先创建并绑定空来源。'),
         h(SelectField, {
           label: '项目 Task',
           value: taskId,
@@ -1155,6 +1157,12 @@ function RoleClaimPanel() {
       h('h2', { style: { margin: '0 0 8px', fontSize: 17 } }, '4. 公共记忆管理员'),
       h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, `已确认项目：${memoryBinding.scope?.team_id || '未知 Team'} · ${memoryBinding.scope?.task_id || '未知 Task'}`),
       h('p', { style: { margin: '0 0 14px', fontSize: 13, color: '#4b5563' } }, '团队可读：当前群成员共同读取独立公共来源；Team 内其他已获授权者也可能读取。只有选定的管理员 Agent 可以通过本插件保存公共内容。'),
+      h(Button, {
+        disabled: memoryOperationBusy || !memoryBinding.can_manage || Boolean(sharedSource?.asset_id),
+        onClick: () => memoryAction('initialize-shared-memory', {
+          expected_scope_digest: memoryBinding.scope_digest,
+        }),
+      }, sharedSource?.asset_id ? '公共记忆来源已绑定' : '创建并绑定公共记忆来源'),
       h('div', { style: { marginBottom: 18 } },
         h('div', { style: { marginBottom: 8, fontSize: 13 } },
           `当前管理员：${currentWriter ? '@' + (currentWriter.handle || currentWriter.profile) : sharedPolicy.writer_member_id ? '原管理员已不在当前群，请重新选择' : '未配置'}`),
@@ -1181,7 +1189,7 @@ function RoleClaimPanel() {
             : '保存管理员后，即可在群里 @管理员 请求保存公共约定。'),
         h('div', { style: { fontSize: 13, color: '#4b5563' } }, sharedSource?.asset_id
           ? `公共来源已建立 · ${sharedSource.asset_id}`
-          : '公共来源：等待管理员首次提交内容'),
+          : '公共来源：尚未创建。创建后会绑定到本项目成员；管理员首次保存时也会自动创建。'),
         h('div', { style: { marginTop: 6, fontSize: 12, color: '#6b7280' } }, '配置保存、内容接收、长期提取和成员读取验证分别记录。来源已建立不代表内容已经可读。'),
       ),
       h(Button, { disabled: memoryOperationBusy, onClick: () => loadMemoryBinding(roomId) }, '刷新公共记忆状态'),

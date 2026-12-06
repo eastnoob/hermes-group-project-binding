@@ -62,12 +62,15 @@ function synthetic(exports) {
   })
 }
 
-async function openPanel(t, replyToAgent) {
+async function openPanel(t, replyToAgent, memoryOptions = {}) {
   const agentCalls = []
+  const memoryCalls = []
+  let currentMemoryBinding = memoryOptions.memoryBinding ?? { confirmed: false }
+  let currentMemoryAssets = memoryOptions.memoryAssets ?? []
   const queryReplies = {
     catalog: { room: { members: [member] }, catalog: [{ team: { team_id: teamId }, tasks: [{ task_id: taskId }] }] },
     roles: { room: { members: [member] }, options: roleOptions },
-    'memory-assets': { assets: [] },
+    'memory-assets': { assets: currentMemoryAssets },
     'memory-status': { statuses: [] },
   }
   const unexpectedCalls = []
@@ -80,7 +83,16 @@ async function openPanel(t, replyToAgent) {
       if (method === `${rpcPrefix}query` && Object.hasOwn(queryReplies, params.action)) {
         return wrap(queryReplies[params.action])
       }
-      if (method === `${rpcPrefix}memory` && params.action === 'memory-binding') return wrap({ confirmed: false })
+      if (method === `${rpcPrefix}memory`) {
+        if (params.action === 'memory-binding') return wrap(currentMemoryBinding)
+        memoryCalls.push(params)
+        if (memoryOptions.onMemoryAction) {
+          const result = await memoryOptions.onMemoryAction(params)
+          if (result?.binding) currentMemoryBinding = result.binding
+          if (result?.assets) currentMemoryAssets = result.assets
+          return wrap(result?.response ?? {})
+        }
+      }
       if (method === `${rpcPrefix}agent`) {
         agentCalls.push(params)
         return await replyToAgent(params)
@@ -152,7 +164,7 @@ async function openPanel(t, replyToAgent) {
   await change('项目 Task', taskId)
   assert.equal(byLabel(`${member.profile} 的角色`).props.value, firstLink)
   assert.deepEqual(agentCalls, [])
-  return { agentCalls, byLabel, button, buttons, change, click, optionText, status, unmount, visibleText }
+  return { agentCalls, memoryCalls, byLabel, button, buttons, change, click, optionText, status, unmount, visibleText }
 }
 
 const roleLabel = `${member.profile} 的角色`
@@ -162,6 +174,49 @@ const promptLabel = `${member.profile} 的已有 Agent 提示词`
 const openLabel = '编辑已有 Agent'
 const saveLabel = '保存 Agent 资料'
 const retryRefreshLabel = '重试会话刷新'
+
+test('confirmed project can explicitly create and bind a native public memory source', async t => {
+  const initialBinding = {
+    confirmed: true,
+    can_manage: true,
+    scope_digest: 'digest-before',
+    scope: {
+      team_id: teamId,
+      task_id: taskId,
+      roles: { [member.member_id]: { agent_id: firstAgent } },
+      shared_memory_bindings: [],
+    },
+  }
+  const sourceId = `chat_memory-${teamId}-public-source`
+  const initializedBinding = {
+    ...initialBinding,
+    scope_digest: 'digest-after',
+    scope: {
+      ...initialBinding.scope,
+      shared_memory_source: { asset_id: sourceId, status: 'ready' },
+      shared_memory_bindings: [{ memory_id: sourceId, enabled: true, bound_agent_ids: [firstAgent] }],
+    },
+  }
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: initialBinding,
+    memoryAssets: [],
+    onMemoryAction: async params => ({
+      response: { scope: initializedBinding.scope, request_id: params.request_id },
+      binding: initializedBinding,
+      assets: [{ id: sourceId, title: 'hermes-shared' }],
+    }),
+  })
+
+  assert.match(panel.visibleText(), /创建并绑定公共记忆来源/)
+  await panel.click('创建并绑定公共记忆来源')
+
+  assert.equal(panel.memoryCalls.length, 1)
+  assert.equal(panel.memoryCalls[0].action, 'initialize-shared-memory')
+  assert.equal(panel.memoryCalls[0].expected_scope_digest, 'digest-before')
+  assert.ok(panel.memoryCalls[0].request_id)
+  assert.match(panel.visibleText(), new RegExp(sourceId))
+  assert.doesNotMatch(panel.visibleText(), /等待管理员首次提交内容/)
+})
 
 test('opening reads the selected Agent fresh each time', async t => {
   let reads = 0

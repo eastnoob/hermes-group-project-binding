@@ -3,9 +3,11 @@ from copy import deepcopy
 try:
     from .binding import normalize_shared_memory_bindings
     from .memory_assets import MemoryHubClient
+    from .shared_memory_source import ensure_group_source
 except ImportError:
     from binding import normalize_shared_memory_bindings
     from memory_assets import MemoryHubClient
+    from shared_memory_source import ensure_group_source
 
 
 def activate_group_source(config, writer_context, source, request_id, *, client=None, persist=None):
@@ -68,3 +70,23 @@ def activate_group_source(config, writer_context, source, request_id, *, client=
         if errors:
             raise RuntimeError('allocation rollback incomplete for '+','.join(sorted(set(errors)))) from original
         raise
+
+
+def initialize_group_source(config, writer_context, request_id, *, source_client=None,
+                            client=None, persist=None):
+    """Create or reuse a canonical native source, then bind it to this project.
+
+    The source client owns the native Agent/Task and canonical Chat Memory
+    creation path. ``activate_group_source`` keeps the existing quota,
+    cross-project, placeholder-migration, and rollback checks for member
+    allocations.
+    """
+    source = ensure_group_source(config, writer_context, client=source_client)
+    return activate_group_source(
+        config,
+        writer_context,
+        source,
+        request_id,
+        client=client,
+        persist=persist,
+    )

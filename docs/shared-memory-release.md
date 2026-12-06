@@ -1,6 +1,18 @@
-# 0.1.11 公共记忆与汇报修复
+# 0.1.13 公共记忆来源初始化与汇报修复
 
-日期：2026-12-05。当前代码分支 `fix/shared-memory-admin-20261205`。
+日期：2026-12-06。当前代码分支 `fix/shared-memory-admin-20261205`。
+
+## 0.1.13 新增
+
+当 Team 没有可发现的 `chat_memory-*` 来源时，已确认项目的房主可以在
+**公共记忆管理员**区域点击**创建并绑定公共记忆来源**。插件调用腾讯原生
+Agent/Task 与 Chat Memory 接口创建真实来源，再把它分配给当前项目全部 Agent。
+来源初始为空，管理员首次提交后才会产生公共内容；旧 `mem-*` 元数据占位不会被
+误当作公共来源。创建期间发生项目范围变化时，提交前会重新校验完整 scope 摘要，
+变化则回滚成员分配并要求刷新重试。
+
+本版本没有把腾讯 Agent 的 `visibility=team` 当成共享记忆设置。可见性只控制
+Agent 对 Team 的可见范围；公共来源和项目绑定仍由本插件的房主流程管理。
 
 ## 行为
 
@@ -12,7 +24,7 @@
 
 ## 验证证据
 
-- 最终本机回归 73/73 通过（`python -m unittest discover -s tests -q`，8.728 秒），包括管理员权限、旧回合失效、重复写对账、并发持久化、迁移回滚、状态及通知。15 个 Python 模块语法解析、JavaScript 语法检查和 `git diff --check` 均通过。
+- 最终本机回归 95/95 通过（`uv run --python 3.12 python -m unittest discover -s tests -v`），包括管理员权限、旧回合失效、重复写对账、并发持久化、迁移回滚、状态及通知，以及初始化期间的 scope 变化拒绝。11 个 UI 交互测试、JavaScript 语法检查、`git diff --check` 和 20 项发布清单哈希校验均通过。
 - 真实腾讯原生来源与四消费者、Task 正反对照和个人内容隔离：`shared-memory-native-evidence.json`。
 - 新 Python 产品适配器的真实单 L0、提取、实际资产激活幂等和四 Bridge 消费者：`shared-memory-python-native-evidence.json`；记录测试源文件 SHA-256。
 - 真实 Hermes 工具上下文、PluginManager 注册/调度与通知路由探针见 `tests/integration/host_*_probe.py` 及通知审计。测试使用隔离会话，不向真实群发送验证消息。

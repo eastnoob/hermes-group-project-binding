@@ -11,9 +11,10 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
-Version 0.1.12 adds editing of existing Tencent Agent profiles and native session
-cache refresh. Version 0.1.11 added administrator Agent saves and repaired memory
-notices. Also
+Version 0.1.13 adds an owner-only action that creates and binds a real native
+`chat_memory-*` source to every Agent in the confirmed project. Version 0.1.12
+adds editing of existing Tencent Agent profiles and native session cache refresh.
+Version 0.1.11 added administrator Agent saves and repaired memory notices. Also
 update the supported `desktop-plugins/hermes-group-project-binding/plugin.js`
 surface from the same commit. Restart or use the host's supported plugin reload
 after replacing the backend. Verify `group_shared_memory_save` and
