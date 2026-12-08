@@ -35,7 +35,9 @@ Validation on 2026-12-08:
   no production code was changed to accommodate that test-runtime difference.
 - JavaScript syntax and Git whitespace checks pass.
 
-Deployment and read-only native acceptance are recorded separately after the
-immutable release is installed. Rollback code target is
+Deployment and read-only native acceptance passed on 2026-12-08 for immutable
+release `22298562c54a3812df0c25e390ebf3c57afa4975`. See
+`docs/l1-content-time-deployment.md` and `docs/l1-content-time-deployment.json`.
+Rollback code target is
 `4ce4350a36baa787a8813e7c82805daacc9a98d2` (0.1.23); preserve the external
 configuration, bindings and runtime state when replacing either version.

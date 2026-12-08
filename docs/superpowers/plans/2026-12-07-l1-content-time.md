@@ -31,10 +31,13 @@ read-only APIs; Tencent Core, Proxy and Hub remain unchanged.
    display, missing/error text and refresh behavior.
 5. [x] Run Python/UI suites and syntax checks; review the diff and record the
    unavailable independent-review attempts in `docs/l1-content-time-review.md`.
-6. [ ] Update version/manifest and publish an immutable release to GitHub.
-7. [ ] Install through Hermes's native CLI across installed profiles, reconcile
+6. [x] Update version/manifest and publish an immutable release to GitHub.
+7. [x] Install through Hermes's native CLI across installed profiles, reconcile
    the desktop half, verify external config/bindings/runtime files and health.
-8. [ ] Read back the real L1 source timestamp and deployed UI hash; save evidence.
+8. [x] Read back the real L1 source timestamp and deployed UI hash; save evidence.
 
 No group message, model call, memory write, permission change or Agent profile
 change is needed for acceptance.
+
+Accepted release: `22298562c54a3812df0c25e390ebf3c57afa4975` (0.1.24).
+See `docs/l1-content-time-deployment.md` and its JSON evidence.

@@ -1,0 +1,230 @@
+{
+  "result": "passed",
+  "deployment": {
+    "stage": "complete",
+    "ref": "22298562c54a3812df0c25e390ebf3c57afa4975",
+    "version": "0.1.24",
+    "build": "l1-content-time-0.1.24-20261208",
+    "profiles": 9,
+    "configured_profiles": 7,
+    "test_only_profiles": 2,
+    "desktop_sha256": "5078df86de08179d34567796ccacb70ac4f972d8b149082adf1ec095b974bb9a",
+    "configurations_unchanged": true,
+    "bindings_unchanged": true,
+    "external_state_unchanged": true,
+    "external_logs_preserved": true,
+    "production_bindings_unchanged": true,
+    "production_policy": {
+      "mode": "admin_only",
+      "writer_member_id": "literature-review-lead"
+    },
+    "native_guidance_sync_requested": false,
+    "group_messages_requested": false,
+    "http_status": 200,
+    "overall": "ok",
+    "active_agents": 0,
+    "active_work": 0,
+    "native_profiles_checked": 7,
+    "native_sessions_checked": 4,
+    "native_active_sessions": 0
+  },
+  "profiles": [
+    {
+      "profile": "default",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "literature-researcher",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "literature-review-lead",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "papercritic",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "paperwriter",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "personalassistant-hub",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "slave",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": true,
+      "new_runtime_load_trace": true,
+      "test_only_installation": false
+    },
+    {
+      "profile": "project-memory-test",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": false,
+      "new_runtime_load_trace": false,
+      "test_only_installation": true
+    },
+    {
+      "profile": "project-memory-test-2",
+      "version": "0.1.24",
+      "verified_files": 23,
+      "configuration_preserved": true,
+      "bindings_preserved": true,
+      "external_state_preserved": true,
+      "configured": false,
+      "new_runtime_load_trace": false,
+      "test_only_installation": true
+    }
+  ],
+  "production_policy": {
+    "mode": "admin_only",
+    "writer_member_id": "literature-review-lead"
+  },
+  "configured_runtime_count": 7,
+  "test_only_installation_count": 2,
+  "desktop_sha256": "5078df86de08179d34567796ccacb70ac4f972d8b149082adf1ec095b974bb9a",
+  "native_acceptance": {
+    "result": "passed",
+    "build": "l1-content-time-0.1.24-20261208",
+    "observed_at": "2026-12-08T19:11:50+00:00",
+    "action": "memory-assets",
+    "elapsed_seconds": 0.334,
+    "assets": [
+      {
+        "id": "chat_memory-team-ivfyfdygx9-agt-xl0v24ghan",
+        "asset_updated_at_ms": 1796597805353,
+        "l1_content_update": {
+          "status": "updated",
+          "updated_at": "2026-12-08T18:04:12.743Z"
+        }
+      },
+      {
+        "id": "mem-082wtm8b3gj3",
+        "asset_updated_at_ms": 1796427135602,
+        "l1_content_update": {
+          "status": "unavailable",
+          "reason": "no_native_source"
+        }
+      },
+      {
+        "id": "mem-94h84xhvxtsy",
+        "asset_updated_at_ms": 1795910173077,
+        "l1_content_update": {
+          "status": "unavailable",
+          "reason": "no_native_source"
+        }
+      }
+    ],
+    "model_calls": 0,
+    "group_messages": 0,
+    "memory_writes": 0,
+    "agent_profile_updates": 0,
+    "tencent_source_edits": 0,
+    "ref": "22298562c54a3812df0c25e390ebf3c57afa4975"
+  },
+  "immutable_revision_audit": {
+    "result": "passed",
+    "profiles": [
+      {
+        "profile": "default",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "literature-researcher",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "literature-review-lead",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "papercritic",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "paperwriter",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "personalassistant-hub",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "slave",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "project-memory-test",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      },
+      {
+        "profile": "project-memory-test-2",
+        "head": "22298562c54a3812df0c25e390ebf3c57afa4975",
+        "official_installer_revision": "22298562c54a3812df0c25e390ebf3c57afa4975"
+      }
+    ],
+    "http_status": 200,
+    "overall": "ok"
+  }
+}
