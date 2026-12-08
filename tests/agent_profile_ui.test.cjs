@@ -97,7 +97,9 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
       if (method === `${rpcPrefix}query` && Object.hasOwn(queryReplies, params.action)) {
         queryCalls.push(params)
         if (params.action === 'prepare' && memoryOptions.onPrepare) return await memoryOptions.onPrepare(params)
-        if (params.action === 'memory-assets') return wrap({ assets: currentMemoryAssets })
+        if (params.action === 'memory-assets') return memoryOptions.onMemoryAssetsQuery
+          ? await memoryOptions.onMemoryAssetsQuery(params)
+          : wrap({ assets: currentMemoryAssets })
         return wrap(queryReplies[params.action])
       }
       if (method === `${rpcPrefix}submit`) {
@@ -585,6 +587,66 @@ test('asset timestamps retain ISO compatibility and identify missing or invalid 
   })
   assert.ok(panel.visibleText().includes(`更新时间：${new Date(timestamp).toLocaleString()}`))
   assert.equal(panel.visibleText().split('更新时间：未提供').length - 1, 2)
+})
+
+test('memory cards keep L1 content time separate from the asset metadata time', async t => {
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    memoryAssets: [{
+      id: 'chat_memory-team-source', updated_at: '2026-12-06T22:56:45.353Z',
+      l1_content_update: { status: 'updated', updated_at: '2026-12-07T22:32:23.565Z' },
+    }],
+  })
+  assert.ok(panel.visibleText().includes(`资产更新时间：${new Date('2026-12-06T22:56:45.353Z').toLocaleString()}`))
+  assert.ok(panel.visibleText().includes(`最近 L1 内容更新：${new Date('2026-12-07T22:32:23.565Z').toLocaleString()}`))
+})
+
+test('memory cards distinguish absent L1 content, missing sources, missing times and query failures', async t => {
+  const updates = [
+    [{ status: 'empty' }, '暂无 L1 内容'],
+    [{ status: 'unavailable', reason: 'no_native_source' }, '无原生内容来源'],
+    [{ status: 'unavailable', reason: 'missing_timestamp' }, '未提供内容时间'],
+    [{ status: 'updated', updated_at: 'invalid date' }, '未提供内容时间'],
+    [{ status: 'error' }, '查询失败，请刷新重试'],
+    [undefined, '尚未查询'],
+  ]
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    memoryAssets: updates.map(([value], index) => ({
+      id: `chat_memory-team-source${index}`, updated_at: '2026-12-06T22:56:45.353Z',
+      l1_content_update: value,
+    })),
+  })
+  for (const [, text] of updates) assert.ok(panel.visibleText().includes(`最近 L1 内容更新：${text}`))
+  assert.ok(!panel.visibleText().includes(`最近 L1 内容更新：${new Date('2026-12-06T22:56:45.353Z').toLocaleString()}`))
+})
+
+test('refreshing public memory state rereads L1 time and marks a failed refresh instead of showing stale time', async t => {
+  const pending = deferred()
+  let refreshes = 0
+  const panel = await openPanel(t, () => wrap(profile()), {
+    memoryBinding: sharedBinding(),
+    onMemoryAssetsQuery: () => {
+      refreshes += 1
+      if (refreshes === 2) return pending.promise
+      if (refreshes > 2) throw new Error('Memory Hub unavailable')
+      return wrap({ assets: [{ id: 'chat_memory-team-source', l1_content_update: {
+        status: 'updated', updated_at: '2026-12-06T22:56:45.353Z',
+      } }] })
+    },
+  })
+  assert.equal(refreshes, 1)
+  await panel.click('刷新公共记忆状态')
+  assert.equal(refreshes, 2)
+  assert.match(panel.visibleText(), /最近 L1 内容更新：查询中/)
+  await act(async () => pending.resolve(wrap({ assets: [{ id: 'chat_memory-team-source', l1_content_update: {
+    status: 'updated', updated_at: '2026-12-07T22:32:23.565Z',
+  } }] })))
+  assert.ok(panel.visibleText().includes(`最近 L1 内容更新：${new Date('2026-12-07T22:32:23.565Z').toLocaleString()}`))
+  await panel.click('刷新公共记忆状态')
+  assert.equal(refreshes, 3)
+  assert.match(panel.visibleText(), /最近 L1 内容更新：查询失败，请刷新重试/)
+  assert.deepEqual(panel.memoryCalls, [])
 })
 
 test('existing memory assets show project binding controls without opening advanced settings', async t => {

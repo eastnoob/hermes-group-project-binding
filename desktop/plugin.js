@@ -232,6 +232,20 @@ function memoryAssetUpdatedAt(asset) {
   return '未提供'
 }
 
+function memoryContentUpdatedAt(asset) {
+  const update = asset?.l1_content_update
+  if (update?.status === 'updated') {
+    const date = typeof update.updated_at === 'string' ? new Date(update.updated_at) : null
+    return date && Number.isFinite(date.getTime()) ? date.toLocaleString() : '未提供内容时间'
+  }
+  if (update?.status === 'empty') return '暂无 L1 内容'
+  if (update?.status === 'error') return '查询失败，请刷新重试'
+  if (update?.status === 'unavailable') {
+    return update.reason === 'no_native_source' ? '无原生内容来源' : '未提供内容时间'
+  }
+  return '尚未查询'
+}
+
 const PANEL_STYLE = {
   padding: 24,
   maxWidth: 820,
@@ -861,6 +875,7 @@ function RoleClaimPanel() {
       setMessage(`已加载 ${assets.length} 个共享 Chat Memory`)
     } catch (error) {
       if (!memoryEpoch.current.isCurrent(requestId)) return
+      setMemoryAssets(previous => previous.map(asset => ({ ...asset, l1_content_update: { status: 'error' } })))
       setMessage(String(error))
     } finally {
       if (memoryEpoch.current.isCurrent(requestId)) setMemoryAssetsLoading(false)
@@ -1456,7 +1471,10 @@ function RoleClaimPanel() {
           : '公共来源：尚未创建。创建后会绑定到本项目成员；有写入权限的成员首次保存时也会自动创建。'),
         h('div', { style: { marginTop: 6, fontSize: 12, color: '#6b7280' } }, '配置保存、内容接收、长期提取和成员读取验证分别记录。来源已建立不代表内容已经可读。'),
       ),
-      h(Button, { disabled: busy || memoryOperationBusy, onClick: () => loadMemoryBinding(roomId) }, '刷新公共记忆状态'),
+      h(Button, {
+        disabled: busy || memoryOperationBusy || memoryAssetsLoading,
+        onClick: () => Promise.all([loadMemoryBinding(roomId), loadMemoryAssets(memoryBinding.scope.team_id)]),
+      }, '刷新公共记忆状态'),
       sharedRequests.slice(0, 12).map((request, index) => {
         const consumers = request?.member_results ?? request?.members ?? request?.consumers ?? {}
         const rows = Array.isArray(consumers) ? consumers : Object.entries(consumers).map(([id, value]) => ({ member_id: id, ...(typeof value === 'object' && value ? value : { status: value === true ? 'verified' : value }) }))
@@ -1486,6 +1504,7 @@ function RoleClaimPanel() {
             ? `状态：已绑定到本项目 · ${binding.enabled ? '已启用' : '已停用'}`
             : '状态：未绑定到本项目'),
           h('div', { style: { fontSize: 12, color: '#6b7280' } }, `L0-L3：${JSON.stringify(asset.content_counts || asset.counts || {})} · 资产更新时间：${memoryAssetUpdatedAt(asset)} · 最近失败：${asset.last_failure || '无'}`),
+          h('div', { style: { fontSize: 12, color: '#4b5563' } }, `最近 L1 内容更新：${memoryAssetsLoading ? '查询中…' : memoryContentUpdatedAt(asset)}`),
           binding && h('div', { style: { fontSize: 12, color: '#4b5563' } }, `用途：${binding.purpose} · 优先级：${binding.priority} · ${binding.enabled ? '已启用' : '已停用'} · Agent：${(binding.bound_agent_ids || []).join(', ') || '无'}`),
           h('div', { style: { marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' } },
             h(Button, {
@@ -1502,7 +1521,7 @@ function RoleClaimPanel() {
         )
       }),
       h(Button, { disabled: busy || memoryOperationBusy || !memoryBinding.can_manage, onClick: () => memoryAction('memory-reconcile') }, '重新核对 Agent 绑定'),
-      h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, 'L0-L3 计数会在刷新后显示于资产状态中。'),
+      h('div', { style: { marginTop: 8, fontSize: 12, color: '#6b7280' } }, '内容时间在面板加载或点击“刷新公共记忆状态”时读取，以浏览器本地时间显示；仅代表 L1 内容，不代表 L2/L3 更新时间。'),
       ),
     ),
     roomId && h('div', { style: SECTION_STYLE },

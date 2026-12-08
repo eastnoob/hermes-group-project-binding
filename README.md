@@ -28,6 +28,14 @@ permission checks. Allocating an old custom asset does not establish that its
 content can be recalled. Use a native public source to save and verify shared
 content.
 
+Memory cards show **最近 L1 内容更新** separately from **资产更新时间**.
+Panel loading and **刷新公共记忆状态** read the latest native L1 modification
+time in browser-local time. An empty L1 source, a legacy asset without a native
+source, a missing timestamp and a failed query have separate states. This does
+not report L2/L3 updates or continuously monitor memory. The backend uses the
+existing external Core service credential; it adds no Agent-turn requests,
+prompt text or model calls. See `docs/l1-content-time-release.md`.
+
 The WebApp entry is `desktop/plugin.js`, loaded from the host's supported `desktop-plugins/<id>/plugin.js` surface. Native Desktop can load the same package, but it is optional. Project mode stays inactive when the authenticated WebApp loader surface is unavailable.
 
 The dynamic flow does not require a `project-options.json` room or member map. The legacy file remains accepted for compatibility with existing confirmed rooms and the text fallback.

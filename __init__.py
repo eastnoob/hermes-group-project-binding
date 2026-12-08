@@ -29,6 +29,7 @@ try:
     from .shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction, pending_admin_reviews
     from .binding import preserve_shared_memory_settings
     from .memory_scope_transaction import save_scope_update, recover_scope_update
+    from .memory_content_time import enrich_l1_content_times
 except ImportError:
     from shared_memory_session_repair import group_shared_memory_session_repair_rpc
     from agent_profiles import read_profile as read_agent_profile, save_profile as save_agent_profile, refresh_profile_sessions
@@ -40,6 +41,7 @@ except ImportError:
     from shared_memory_tools import SAVE_SCHEMA, STATUS_SCHEMA, submit_public_memory, shared_request_status, public_result, request_needs_monitor, shared_memory_instruction, pending_admin_reviews
     from binding import preserve_shared_memory_settings
     from memory_scope_transaction import save_scope_update, recover_scope_update
+    from memory_content_time import enrich_l1_content_times
 
 try:
     from .binding import (
@@ -182,7 +184,7 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "shared-tools-repair-0.1.23-20261206"
+BUILD_ID = "l1-content-time-0.1.24-20261208"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
@@ -966,7 +968,7 @@ def group_binding_command(raw_args, session_id="", source=None, **_):
             bound_team_id = normalize_shared_memory_bindings(record.get("scope") or {}).get("team_id")
             if bound_team_id != team_id:
                 raise ValueError("memory assets must belong to the confirmed project Team")
-        assets = dynamic_memory_assets(config, team_id)
+        assets = enrich_l1_content_times(config, team_id, dynamic_memory_assets(config, team_id))
         note_trace("memory-assets", room=room_id, team=team_id, count=len(assets))
         return json.dumps({"assets": assets}, ensure_ascii=False)
     if action == "memory-status":

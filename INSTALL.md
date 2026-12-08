@@ -11,6 +11,13 @@ group. Keep the previous commit as the rollback target. Do not copy profile
 configuration, room bindings, runtime logs, databases, or credentials into the
 plugin package.
 
+Version 0.1.24 adds panel-only **最近 L1 内容更新** alongside the asset metadata
+time. It reads one native atomic record per canonical Team-shared source using
+the backend's existing Core service credential (configured below). Missing
+credentials produce a per-card query failure; legacy `mem-*` assets have no
+native content source. No Tencent source or Agent configuration is changed.
+Install and reconcile both plugin halves from the same immutable release.
+
 Version 0.1.23 adds a one-time native migration for group sessions created before
 the shared-memory toolset was installed. An authenticated owner can audit/apply
 it through `plugin.hermes-group-project-binding.group-binding.repair-tools`
