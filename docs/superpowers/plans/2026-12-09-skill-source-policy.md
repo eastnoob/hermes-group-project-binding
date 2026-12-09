@@ -66,7 +66,13 @@
 
 **Interfaces:** Official Hermes plugin installer consumes the immutable 40-character Git commit; official desktop reconciliation publishes the matching `desktop/plugin.js`.
 
-- [ ] Confirm the exact VPS, all current install destinations, active work count, backup location, installer revision, and current version before mutation.
-- [ ] Push the immutable feature commit, create a full protected backup, and install the same commit into the default plugin plus each installed profile.
-- [ ] Reconcile the desktop plugin through the supported helper; do not manually copy files or edit live Tencent Agent prompts.
-- [ ] Read back manifests/hashes, registered plugin version, desktop hash, service health, and unchanged binding/config state; retain rollback ref and backup path.
+- [x] Confirm the exact VPS, all current install destinations, active work count, backup location, installer revision, and current version before mutation.
+- [x] Push the immutable feature commit, create a full protected backup, and install the same commit into the default plugin plus each installed profile.
+- [x] Reconcile the desktop plugin through the supported helper; do not manually copy files or edit live Tencent Agent prompts.
+- [x] Read back manifests/hashes, runtime load traces, desktop hash, service health, and unchanged binding/config state; retain rollback ref and backup path.
+
+Deployment evidence: `docs/skill-source-policy-release.md` and
+`docs/skill-source-policy-deployment.json`. The immutable release's own Python
+suite has 172 tests; the earlier 183-test workspace run included 11 unrelated
+uncommitted tests. All 172 passed in an isolated Linux directory; the project's
+React 19 UI suite passed 69/69. Deployment-script offline checks passed 20/20.
