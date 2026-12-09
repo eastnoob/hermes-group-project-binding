@@ -75,6 +75,7 @@ function synthetic(exports) {
 
 async function openPanel(t, replyToAgent, memoryOptions = {}) {
   const agentCalls = []
+  const setupCalls = []
   const memoryCalls = []
   const queryCalls = []
   const submitCalls = []
@@ -124,6 +125,12 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
       if (method === `${rpcPrefix}agent`) {
         agentCalls.push(params)
         return await replyToAgent(params)
+      }
+      if (method === `${rpcPrefix}setup`) {
+        setupCalls.push(params)
+        return memoryOptions.onSetup
+          ? await memoryOptions.onSetup(params)
+          : wrap({ task_agent: { id: 'created-link-fixture' }, agent: { agent_id: 'created-agent-fixture', name: params.name } })
       }
       unexpectedCalls.push({ method, params })
       throw new Error(`Unexpected fixture request ${method} ${params?.action}`)
@@ -177,6 +184,11 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
     assert.ok(!control.props.disabled, `Expected ${label} to be editable`)
     await act(async () => { await control.props.onChange({ target: { value } }) })
   }
+  const check = async (label, checked) => {
+    const control = byLabel(label)
+    assert.ok(!control.props.disabled, `Expected ${label} to be editable`)
+    await act(async () => { await control.props.onChange({ target: { checked } }) })
+  }
   const click = async label => {
     const control = button(label)
     assert.ok(!control.props.disabled, `Expected ${label} to be enabled`)
@@ -194,13 +206,15 @@ async function openPanel(t, replyToAgent, memoryOptions = {}) {
   await change('项目 Task', taskId)
   assert.equal(byLabel(`${member.profile} 的角色`).props.value, firstLink)
   assert.deepEqual(agentCalls, [])
-  return { agentCalls, memoryCalls, queryCalls, submitCalls, byLabel, button, buttons, change, click, optionText, status, textNode, unmount, visibleText }
+  return { agentCalls, setupCalls, memoryCalls, queryCalls, submitCalls, byLabel, button, buttons, change, check, click, optionText, status, textNode, unmount, visibleText }
 }
 
 const roleLabel = `${member.profile} 的角色`
 const nameLabel = `${member.profile} 的已有 Agent 名称`
 const descriptionLabel = `${member.profile} 的已有 Agent 说明`
 const promptLabel = `${member.profile} 的已有 Agent 提示词`
+const existingSkillPolicyLabel = `${member.profile} 的已有 Agent 同时考虑本地 Hermes 技能池`
+const newSkillPolicyLabel = `${member.profile} 的 Agent 同时考虑本地 Hermes 技能池`
 const openLabel = '编辑已有 Agent'
 const saveLabel = '保存 Agent 资料'
 const retryRefreshLabel = '重试会话刷新'
@@ -1083,6 +1097,181 @@ test('existing managed shared guidance does not receive another manually inserte
   await panel.click(openLabel)
   await panel.click('插入公共记忆维护说明')
   assert.equal(panel.byLabel(promptLabel).props.value, managedPrompt)
+})
+
+test('existing Agent policy toggle writes one local-plus-Tencent block and preserves the prompt', async t => {
+  let savedPrompt = ''
+  const panel = await openPanel(t, async params => {
+    if (params.action === 'get') return wrap(profile())
+    savedPrompt = params.fields.prompt
+    return wrap(profile({ ...initialAgent, prompt: savedPrompt }, {
+      profile_digest: 'digest-with-local-skills',
+      refresh: { status: 'refreshed', refreshed: 1, total: 1 },
+    }))
+  })
+
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.checked, false)
+  assert.match(panel.visibleText(), /会随 Agent.*其他群和 Task/)
+  assert.match(panel.visibleText(), /不会挂载本地技能目录或授予文件访问权限/)
+  await panel.check(existingSkillPolicyLabel, true)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.checked, true)
+  await panel.click(saveLabel)
+
+  assert.match(savedPrompt, /^Existing prompt\n\n<!-- hermes-skill-sources:v1:local\+tencent -->/)
+  assert.match(savedPrompt, /考虑相关的本地 Hermes 技能.*腾讯技能库/)
+  assert.equal((savedPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 1)
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get', 'update'])
+  assert.match(panel.status(), /腾讯已确认刷新 1 个已绑定会话缓存/)
+})
+
+test('an existing managed skill policy can switch off without duplicate or neighboring prompt edits', async t => {
+  const managedPrompt = 'Keep this lead-in.\n\n<!-- hermes-skill-sources:v1:local+tencent -->\nLocal and Tencent skill guidance.\n<!-- /hermes-skill-sources -->\n\nKeep this tail.'
+  let savedPrompt = ''
+  const panel = await openPanel(t, async params => {
+    if (params.action === 'get') return wrap(profile({ ...initialAgent, prompt: managedPrompt }))
+    savedPrompt = params.fields.prompt
+    return wrap(profile({ ...initialAgent, prompt: savedPrompt }, { refresh: { status: 'no_sessions', total: 0, refreshed: 0 } }))
+  })
+
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.checked, true)
+  assert.equal(panel.byLabel(promptLabel).props.value, 'Keep this lead-in.\n\nKeep this tail.')
+  await panel.check(existingSkillPolicyLabel, false)
+  await panel.click(saveLabel)
+
+  assert.equal(savedPrompt, 'Keep this lead-in.\n\n<!-- hermes-skill-sources:v1:tencent -->\n技能来源偏好为腾讯技能库；除非腾讯技能搜索不可用，否则不要主动检索或加载本地 Hermes 技能。\n<!-- /hermes-skill-sources -->\n\nKeep this tail.')
+  assert.equal((savedPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 1)
+})
+
+test('an old Agent without a policy keeps its prompt byte-for-byte during unrelated edits', async t => {
+  let savedPrompt
+  const panel = await openPanel(t, async params => {
+    if (params.action === 'get') return wrap(profile(initialAgent))
+    savedPrompt = params.fields.prompt
+    return wrap(profile({ ...initialAgent, name: params.fields.name, prompt: savedPrompt }, { refresh: { status: 'no_sessions', refreshed: 0, total: 0 } }))
+  })
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.checked, false)
+  await panel.change(nameLabel, 'Changed name only')
+  await panel.click(saveLabel)
+
+  assert.equal(savedPrompt, initialAgent.prompt)
+  assert.equal((savedPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 0)
+})
+
+test('duplicate complete skill policy blocks are preserved and editing stays disabled', async t => {
+  const duplicate = '<!-- hermes-skill-sources:v1:tencent -->\nPolicy one.\n<!-- /hermes-skill-sources -->\n\n<!-- hermes-skill-sources:v1:local+tencent -->\nPolicy two.\n<!-- /hermes-skill-sources -->'
+  let savedPrompt
+  const panel = await openPanel(t, async params => {
+    if (params.action === 'get') return wrap(profile({ ...initialAgent, prompt: duplicate }))
+    savedPrompt = params.fields.prompt
+    return wrap(profile({ ...initialAgent, name: params.fields.name, prompt: savedPrompt }, { refresh: { status: 'no_sessions', refreshed: 0, total: 0 } }))
+  })
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.disabled, true)
+  await panel.change(nameLabel, 'Name with preserved damaged prompt')
+  await panel.click(saveLabel)
+
+  assert.equal(savedPrompt, duplicate)
+  assert.equal((savedPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 2)
+})
+
+test('removing a damaged marker manually re-enables the policy control', async t => {
+  let savedPrompt
+  const panel = await openPanel(t, async params => {
+    if (params.action === 'get') return wrap(profile({ ...initialAgent, prompt: 'User text\n<!-- hermes-skill-sources:v9:broken' }))
+    savedPrompt = params.fields.prompt
+    return wrap(profile({ ...initialAgent, prompt: savedPrompt }, { refresh: { status: 'no_sessions', refreshed: 0, total: 0 } }))
+  })
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.disabled, true)
+  await panel.change(promptLabel, 'Repaired user text')
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.disabled, false)
+  await panel.check(existingSkillPolicyLabel, true)
+  await panel.click(saveLabel)
+
+  assert.match(savedPrompt, /^Repaired user text\n\n<!-- hermes-skill-sources:v1:local\+tencent -->/)
+  assert.equal((savedPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 1)
+})
+
+test('a CRLF prompt replaces its policy block without changing neighboring text or line endings', async t => {
+  const managedPrompt = 'Lead-in.\r\n\r\n<!-- hermes-skill-sources:v1:local+tencent -->\r\nPolicy.\r\n<!-- /hermes-skill-sources -->\r\n\r\nTail.'
+  let savedPrompt
+  const panel = await openPanel(t, async params => {
+    if (params.action === 'get') return wrap(profile({ ...initialAgent, prompt: managedPrompt }))
+    savedPrompt = params.fields.prompt
+    return wrap(profile({ ...initialAgent, prompt: savedPrompt }, { refresh: { status: 'no_sessions', refreshed: 0, total: 0 } }))
+  })
+  await panel.click(openLabel)
+  assert.equal(panel.byLabel(promptLabel).props.value, 'Lead-in.\r\n\r\nTail.')
+  await panel.check(existingSkillPolicyLabel, false)
+  await panel.click(saveLabel)
+
+  assert.equal(savedPrompt, 'Lead-in.\r\n\r\n<!-- hermes-skill-sources:v1:tencent -->\r\n技能来源偏好为腾讯技能库；除非腾讯技能搜索不可用，否则不要主动检索或加载本地 Hermes 技能。\r\n<!-- /hermes-skill-sources -->\r\n\r\nTail.')
+  assert.equal(savedPrompt.replace(/\r\n/g, '').includes('\n'), false)
+})
+
+test('malformed or unsupported skill policy markers stay visible and cannot be toggled', async t => {
+  const damagedPrompt = 'Keep user text.\n<!-- hermes-skill-sources:v2:local+tencent -->\nunfinished user text'
+  const panel = await openPanel(t, () => wrap(profile({ ...initialAgent, prompt: damagedPrompt })))
+  await panel.click(openLabel)
+
+  assert.equal(panel.byLabel(promptLabel).props.value, damagedPrompt)
+  assert.equal(panel.byLabel(existingSkillPolicyLabel).props.disabled, true)
+  assert.match(panel.visibleText(), /标记不完整或版本未知.*请先手动修复/)
+  assert.deepEqual(panel.agentCalls.map(call => call.action), ['get'])
+})
+
+test('new Agents persist an explicit Tencent-first policy by default', async t => {
+  const panel = await openPanel(t, () => wrap(profile()))
+  await panel.click('新建 Agent')
+  await panel.change(`${member.profile} 的 Agent 名称`, 'Tencent only role')
+  assert.equal(panel.byLabel(newSkillPolicyLabel).props.checked, false)
+  await panel.click('创建并绑定 Agent')
+
+  assert.equal(panel.setupCalls.length, 1)
+  assert.equal(panel.setupCalls[0].prompt, '<!-- hermes-skill-sources:v1:tencent -->\n技能来源偏好为腾讯技能库；除非腾讯技能搜索不可用，否则不要主动检索或加载本地 Hermes 技能。\n<!-- /hermes-skill-sources -->')
+})
+
+test('new Agent local policy keeps Tencent fallback and avoids loading the whole local pool', async t => {
+  const panel = await openPanel(t, () => wrap(profile()))
+  await panel.click('新建 Agent')
+  await panel.change(`${member.profile} 的 Agent 名称`, 'Combined role')
+  await panel.change(`${member.profile} 的 Agent 提示词`, 'Keep this new role prompt.')
+  await panel.check(newSkillPolicyLabel, true)
+  await panel.click('创建并绑定 Agent')
+
+  const createdPrompt = panel.setupCalls[0].prompt
+  assert.match(createdPrompt, /^Keep this new role prompt\.\n\n<!-- hermes-skill-sources:v1:local\+tencent -->/)
+  assert.match(createdPrompt, /相关的本地 Hermes 技能.*腾讯技能库/)
+  assert.match(createdPrompt, /不要每轮全量扫描或加载技能池/)
+  assert.equal((createdPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 1)
+})
+
+test('new Agents normalize a valid pasted policy to the selected single policy block', async t => {
+  const panel = await openPanel(t, () => wrap(profile()))
+  await panel.click('新建 Agent')
+  await panel.change(`${member.profile} 的 Agent 名称`, 'Pasted policy role')
+  await panel.change(`${member.profile} 的 Agent 提示词`, 'User prompt\n\n<!-- hermes-skill-sources:v1:local+tencent -->\nOld guidance.\n<!-- /hermes-skill-sources -->')
+  assert.equal(panel.byLabel(newSkillPolicyLabel).props.checked, true)
+  await panel.check(newSkillPolicyLabel, false)
+  await panel.click('创建并绑定 Agent')
+
+  const createdPrompt = panel.setupCalls[0].prompt
+  assert.match(createdPrompt, /^User prompt\n\n<!-- hermes-skill-sources:v1:tencent -->/)
+  assert.equal((createdPrompt.match(/<!-- hermes-skill-sources:/g) ?? []).length, 1)
+})
+
+test('new Agents cannot be created with a malformed or unsupported policy marker', async t => {
+  const panel = await openPanel(t, () => wrap(profile()))
+  await panel.click('新建 Agent')
+  await panel.change(`${member.profile} 的 Agent 名称`, 'Damaged policy role')
+  await panel.change(`${member.profile} 的 Agent 提示词`, '<!-- hermes-skill-sources:v8:unknown')
+  assert.equal(panel.byLabel(newSkillPolicyLabel).props.disabled, true)
+  assert.equal(panel.button('创建并绑定 Agent').props.disabled, true)
+  assert.match(panel.visibleText(), /请手动修复后再选择策略/)
+  assert.deepEqual(panel.setupCalls, [])
 })
 
 test('saving clears optional fields and preserves the selected role while refresh can be retried', async t => {

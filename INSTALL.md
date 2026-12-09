@@ -18,6 +18,12 @@ credentials produce a per-card query failure; legacy `mem-*` assets have no
 native content source. No Tencent source or Agent configuration is changed.
 Install and reconcile both plugin halves from the same immutable release.
 
+Version 0.1.25 adds an Agent prompt preference for considering relevant local
+Hermes skills alongside Tencent skills. The setting is stored in the native
+Agent prompt and follows that Agent across rooms and Tasks. It does not install
+or expose local skill directories; local access still depends on the selected
+Hermes Profile and its runtime tools.
+
 Version 0.1.23 adds a one-time native migration for group sessions created before
 the shared-memory toolset was installed. An authenticated owner can audit/apply
 it through `plugin.hermes-group-project-binding.group-binding.repair-tools`
