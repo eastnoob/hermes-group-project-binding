@@ -53,7 +53,6 @@ try:
         parse_status_command,
         format_binding_status,
         read_room_binding,
-        replace_current_turn,
         select_source_event,
         replace_context_binding_notes,
         read_context_binding_notes,
@@ -115,7 +114,6 @@ except ImportError:
         parse_status_command,
         format_binding_status,
         read_room_binding,
-        replace_current_turn,
         select_source_event,
         replace_context_binding_notes,
         read_context_binding_notes,
@@ -184,11 +182,12 @@ from tools.approval import request_tool_approval
 
 HERE = Path(__file__).resolve().parent
 PREFIX = "Hermes project binding "
-BUILD_ID = "skill-source-policy-0.1.25-20261209"
+BUILD_ID = "group-context-preservation-0.1.26-20261210"
 RUNTIME_LOG_MAX_BYTES = 256 * 1024
 RUNTIME_LOG_BACKUPS = 3
 BLOCKED = "本群项目归属无法验证，本回合未发出模型请求"
 SAVED = "本群项目已确认，可以正常聊天"
+MANAGED_MEMORY_CONTEXT_MARKER = "[managed shared-memory context]\n"
 SCOPES = {}
 SHARED_TURN_SNAPSHOTS = {}
 SHARED_WORKERS = {}
@@ -2239,10 +2238,31 @@ def apply_scope(request, session_id, turn_id, **_):
     _, member_id, binding = active
     headers = dict(request.get("extra_headers") or {})
     headers.update(binding_headers(binding, member_id))
-    scoped = replace_current_turn(request, binding["source_text"])
-    scoped['messages'].insert(0, {'role':'system',
-        'content':shared_memory_instruction(binding['scope'],member_id,binding.get('admin_reviews',()))})
-    return {"request": scoped | {"extra_headers": headers}}
+    messages = list(request.get('messages') or ())
+    instruction = MANAGED_MEMORY_CONTEXT_MARKER + shared_memory_instruction(
+        binding['scope'], member_id, binding.get('admin_reviews',())
+    )
+    managed_indices = [
+        index for index, item in enumerate(messages)
+        if isinstance(item, dict) and item.get('role') == 'system'
+        and isinstance(item.get('content'), str)
+        and item['content'].startswith(MANAGED_MEMORY_CONTEXT_MARKER)
+    ]
+    if managed_indices:
+        first = managed_indices[0]
+        updated = []
+        for index, item in enumerate(messages):
+            if index == first:
+                updated.append({**item, 'content':instruction})
+            elif index not in managed_indices:
+                updated.append(item)
+        messages = updated
+    else:
+        insert_at = next((index for index, item in enumerate(messages)
+                          if not (isinstance(item, dict) and item.get('role') == 'system')),
+                         len(messages))
+        messages.insert(insert_at, {'role':'system', 'content':instruction})
+    return {"request": {**request, "messages":messages, "extra_headers":headers}}
 
 
 async def _shared_runtime(config, host):

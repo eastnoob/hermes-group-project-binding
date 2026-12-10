@@ -11,7 +11,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from binding import preserve_shared_memory_settings, binding_headers, replace_current_turn
+from binding import preserve_shared_memory_settings, binding_headers
 import shared_memory_tools
 
 
@@ -23,20 +23,23 @@ def hook(name, namespace):
 
 
 class SharedGlueTests(unittest.TestCase):
-    def test_request_receives_current_group_instruction_after_message_isolation(self):
+    def test_request_preserves_native_group_context_and_adds_managed_memory_instruction(self):
         scope={'team_id':'team','task_id':'task','roles':{'admin':{
             'agent_id':'agent','conversation_id':'conversation','handle':'lead'}},
             'shared_memory_policy':{'writer_member_id':'admin','policy_version':1}}
         binding={'scope':scope,'source_text':'Save this project rule as public memory.'}
         namespace={'SCOPES':{'session':('turn','admin',binding)},
-                   'binding_headers':binding_headers,'replace_current_turn':replace_current_turn,
+                   'binding_headers':binding_headers,
+                   'MANAGED_MEMORY_CONTEXT_MARKER':'[managed shared-memory context]\n',
                    'shared_memory_instruction':shared_memory_tools.shared_memory_instruction,
                    'note_trace':lambda *a,**kw:None}
-        request={'messages':[{'role':'system','content':'stale role'},
-            {'role':'user','content':'private history'},{'role':'assistant','content':'old answer'},
-            {'role':'user','content':'host wrapper'},
+        native_messages=[{'role':'system','content':'Boot room rules: preserve the shared discussion and role handoff.'},
+            {'role':'user','content':'User (paperreader): The first source supports the claim.'},
+            {'role':'assistant','content':'papercritic: The second source changes the interpretation.'},
+            {'role':'user','content':'User (user): Save this project rule as public memory.'},
             {'role':'assistant','content':'','tool_calls':[{'id':'call'}]},
-            {'role':'tool','tool_call_id':'call','content':'accepted'}]}
+            {'role':'tool','tool_call_id':'call','content':'accepted'}]
+        request={'messages':native_messages,'request_id':'native-request','metadata':{'room':'group'}}
         apply=hook('apply_scope',namespace)
         trace_writes=[]
         namespace['note_trace']=hook('note_trace',{
@@ -44,12 +47,16 @@ class SharedGlueTests(unittest.TestCase):
             'HERE':Path('.'),'RUNTIME_LOG_MAX_BYTES':1024,'RUNTIME_LOG_BACKUPS':1})
         result=apply(request,'session','turn')['request']
         self.assertEqual(trace_writes,[],'LLM middleware must not write trace files')
-        self.assertEqual(result['messages'][0]['role'],'system')
-        self.assertIn('你是本群公共记忆管理员',result['messages'][0]['content'])
-        self.assertEqual(result['messages'][1],{'role':'user','content':binding['source_text']})
-        self.assertEqual(result['messages'][2:],request['messages'][-2:])
-        self.assertNotIn('private history',str(result['messages']))
-        self.assertNotIn('stale role',str(result['messages']))
+        self.assertEqual(result['messages'][0],native_messages[0])
+        managed=[item for item in result['messages']
+                 if item.get('role')=='system' and item.get('content','').startswith(namespace['MANAGED_MEMORY_CONTEXT_MARKER'])]
+        self.assertEqual(len(managed),1)
+        self.assertEqual([item for item in result['messages'] if item not in managed],native_messages)
+        self.assertIs(result['messages'][1],managed[0])
+        self.assertEqual(result['messages'][2:],native_messages[1:])
+        self.assertIn('你是本群公共记忆管理员',managed[0]['content'])
+        self.assertEqual(result['request_id'],request['request_id'])
+        self.assertEqual(result['metadata'],request['metadata'])
         self.assertEqual(result['extra_headers']['x-agent-id'],'agent')
         repeated=apply(result,'session','turn')['request']
         self.assertEqual(result,repeated)
@@ -59,8 +66,23 @@ class SharedGlueTests(unittest.TestCase):
         with patch('builtins.open',side_effect=AssertionError('middleware opened a file')), \
                 patch('socket.socket.connect',side_effect=AssertionError('middleware opened a socket')):
             with_reviews=apply(request,'session','turn')['request']
-            self.assertIn('a'*64,with_reviews['messages'][0]['content'])
+            reviewed=[item for item in with_reviews['messages']
+                      if item.get('role')=='system' and item.get('content','').startswith(namespace['MANAGED_MEMORY_CONTEXT_MARKER'])]
+            self.assertEqual(len(reviewed),1)
+            self.assertIn('a'*64,reviewed[0]['content'])
+            self.assertEqual([item for item in with_reviews['messages'] if item not in reviewed],native_messages)
             self.assertEqual(with_reviews,apply(with_reviews,'session','turn')['request'])
+
+    def test_apply_scope_leaves_request_unchanged_without_a_current_room_binding(self):
+        namespace={'SCOPES':{}}
+        apply=hook('apply_scope',namespace)
+        request={'messages':[{'role':'system','content':'Hermes native prompt'},
+                            {'role':'user','content':'room transcript'}],
+                 'tools':[{'type':'function','function':{'name':'skills_list'}}]}
+        self.assertIsNone(apply(request,'unbound-session','turn'))
+
+        namespace['SCOPES']['session']=('previous-turn','member',{})
+        self.assertIsNone(apply(request,'session','turn'))
 
     def test_background_status_path_cannot_ack_but_explicit_tool_path_can(self):
         member={'member_id':'admin','profile':'admin','handle':'admin'}
