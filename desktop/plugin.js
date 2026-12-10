@@ -297,7 +297,7 @@ const AGENT_FORM_INITIAL = {
   name: '',
   description: '',
   prompt: '',
-  include_local_skills: false,
+  skill_source_mode: 'local',
   skill_policy_invalid: false,
   visibility: 'private',
   role_in_task: '',
@@ -455,10 +455,10 @@ function parseSkillSourcePolicy(prompt) {
   const value = String(prompt ?? '')
   const openings = [...value.matchAll(/<!-- hermes-skill-sources:/g)]
   const closings = [...value.matchAll(/<!-- \/hermes-skill-sources -->/g)]
-  if (!openings.length && !closings.length) return { status: 'absent', prompt: value, enabled: false }
+  if (!openings.length && !closings.length) return { status: 'absent', prompt: value, mode: 'local' }
   if (openings.length !== 1 || closings.length !== 1) return { status: 'invalid', prompt: value, enabled: false }
 
-  const blocks = [...value.matchAll(/<!-- hermes-skill-sources:v1:(tencent|local\+tencent) -->\r?\n[\s\S]*?\r?\n<!-- \/hermes-skill-sources -->/g)]
+  const blocks = [...value.matchAll(/<!-- hermes-skill-sources:(?:(v1):(tencent|local\+tencent)|(v2):(local|both|hub)) -->\r?\n[\s\S]*?\r?\n<!-- \/hermes-skill-sources -->/g)]
   if (blocks.length !== 1) return { status: 'invalid', prompt: value, enabled: false }
 
   const block = blocks[0]
@@ -472,40 +472,88 @@ function parseSkillSourcePolicy(prompt) {
   const promptWithoutPolicy = left && right
     ? `${left}${newline}${newline}${right}`
     : left || right
+  const version = block[1] ? 'v1' : 'v2'
+  const mode = version === 'v1'
+    ? (block[2] === 'tencent' ? 'hub' : 'both')
+    : block[4]
 
   return {
     status: 'valid',
     prompt: promptWithoutPolicy,
-    enabled: block[1] === 'local+tencent',
+    version,
+    mode,
     start,
     end,
     block: block[0],
+    left,
+    right,
   }
 }
 
-function skillSourcePolicyBlock(enabled, newline = '\n') {
-  const mode = enabled ? 'local+tencent' : 'tencent'
-  const instruction = enabled
-    ? '需要技能时，考虑相关的本地 Hermes 技能；腾讯技能库仍可作为补充。不要每轮全量扫描或加载技能池。'
-    : '技能来源偏好为腾讯技能库；除非腾讯技能搜索不可用，否则不要主动检索或加载本地 Hermes 技能。'
-  return `${SKILL_SOURCE_OPEN_MARKER}v1:${mode} -->${newline}${instruction}${newline}${SKILL_SOURCE_CLOSE_MARKER}`
+function skillSourcePolicyBlock(mode, newline = '\n') {
+  const instructions = {
+    local: '技能来源偏好为本地技能池；处理相关任务时，主动考虑并使用当前 Profile 配置的本地 Hermes 技能；不要主动检索 Memory Hub 技能。不要每轮全量扫描或加载技能池。',
+    both: '需要技能时，先查找并使用相关的本地 Hermes 技能；本地缺少所需流程时，再用 Memory Hub 补充。不要每轮全量扫描或加载任一技能池。',
+    hub: '技能来源偏好为 Memory Hub；处理相关任务时优先搜索并使用 Memory Hub 技能；除非用户要求或相关云端技能不可用，否则不要主动扫描或加载本地 Hermes 技能。',
+  }
+  if (!Object.hasOwn(instructions, mode)) throw new Error(`Unsupported skill source mode: ${mode}`)
+  return `${SKILL_SOURCE_OPEN_MARKER}v2:${mode} -->${newline}${instructions[mode]}${newline}${SKILL_SOURCE_CLOSE_MARKER}`
 }
 
-function setSkillSourcePolicy(prompt, enabled) {
+function setSkillSourcePolicy(prompt, mode) {
   const value = String(prompt ?? '')
   const parsed = parseSkillSourcePolicy(value)
   if (parsed.status === 'invalid') return value
   const newline = value.includes('\r\n') ? '\r\n' : '\n'
-  const block = skillSourcePolicyBlock(enabled, newline)
+  const block = skillSourcePolicyBlock(mode, newline)
   if (parsed.status === 'valid') return `${value.slice(0, parsed.start)}${block}${value.slice(parsed.end)}`
   if (!value) return block
   const separator = value.endsWith(`${newline}${newline}`) ? '' : value.endsWith(newline) ? newline : `${newline}${newline}`
   return `${value}${separator}${block}`
 }
 
-function promptForAgentCreate(prompt, enabled) {
+function setSkillSourcePolicyAtOriginalPosition(prompt, originalPolicy, mode) {
+  const value = String(prompt ?? '')
+  if (originalPolicy?.status !== 'valid') return setSkillSourcePolicy(value, mode)
+  const newline = value.includes('\r\n') ? '\r\n' : '\n'
+  const block = skillSourcePolicyBlock(mode, newline)
+  const left = originalPolicy.left
+  const right = originalPolicy.right
+
+  const leftIndex = left ? value.lastIndexOf(left) : -1
+  const rightIndex = right ? value.indexOf(right, leftIndex >= 0 ? leftIndex + left.length : 0) : -1
+  if (rightIndex >= 0) {
+    const beforeRight = value.slice(0, rightIndex)
+    const existingSeparator = beforeRight.match(/(?:\r?\n)+$/)?.[0]
+    const separator = existingSeparator || `${newline}${newline}`
+    const prefix = existingSeparator
+      ? beforeRight.slice(0, -existingSeparator.length)
+      : beforeRight
+    return `${prefix}${separator}${block}${separator}${value.slice(rightIndex)}`
+  }
+
+  if (left && leftIndex >= 0) {
+    const afterLeftIndex = leftIndex + left.length
+    const remainder = value.slice(afterLeftIndex)
+    const existingSeparator = remainder.match(/^(?:\r?\n)+/)?.[0]
+    const separator = existingSeparator || `${newline}${newline}`
+    return `${value.slice(0, afterLeftIndex)}${separator}${block}${separator}${remainder.slice(existingSeparator?.length ?? 0)}`
+  }
+
+  if (right) {
+    const rightIndex = value.indexOf(right)
+    if (rightIndex >= 0) {
+      const separator = `${newline}${newline}`
+      return `${value.slice(0, rightIndex)}${block}${separator}${value.slice(rightIndex)}`
+    }
+  }
+
+  return setSkillSourcePolicy(value, mode)
+}
+
+function promptForAgentCreate(prompt, mode) {
   const parsed = parseSkillSourcePolicy(prompt)
-  return parsed.status === 'invalid' ? String(prompt ?? '') : setSkillSourcePolicy(prompt, enabled)
+  return parsed.status === 'invalid' ? String(prompt ?? '') : setSkillSourcePolicy(prompt, mode)
 }
 
 function promptForAgentEditor(prompt) {
@@ -517,13 +565,34 @@ function promptForAgentSave(originalPrompt, editorPrompt, policy) {
   const original = parseSkillSourcePolicy(originalPrompt)
   const current = parseSkillSourcePolicy(editorPrompt)
   if (current.status === 'invalid') return String(originalPrompt ?? '')
-  if (policy.changed && original.status === 'valid' && editorPrompt === original.prompt) {
-    return setSkillSourcePolicy(String(originalPrompt ?? ''), policy.enabled)
+  if (original.status === 'invalid' && editorPrompt === original.prompt) return String(originalPrompt ?? '')
+  const mode = policy.mode ?? 'local'
+  if (original.status === 'valid' && editorPrompt === original.prompt) {
+    if (original.version === 'v2' && original.mode === mode && !policy.changed) return String(originalPrompt ?? '')
+    return setSkillSourcePolicy(String(originalPrompt ?? ''), mode)
   }
-  if (policy.changed) return setSkillSourcePolicy(current.prompt, policy.enabled)
-  if (original.status === 'valid' && editorPrompt === original.prompt) return String(originalPrompt ?? '')
-  if (original.status === 'valid') return setSkillSourcePolicy(current.prompt, original.enabled)
-  return editorPrompt
+  if (original.status === 'valid' && current.status === 'absent') {
+    return setSkillSourcePolicyAtOriginalPosition(current.prompt, original, mode)
+  }
+  return setSkillSourcePolicy(current.prompt, mode)
+}
+
+function skillSourcePolicyState(prompt) {
+  const policy = parseSkillSourcePolicy(prompt)
+  return {
+    mode: policy.status === 'valid' ? policy.mode : 'local',
+    changed: false,
+    invalid: policy.status === 'invalid',
+    explicit: policy.status === 'valid',
+  }
+}
+
+function skillSourceOptions() {
+  return [
+    h('option', { key: 'local', value: 'local' }, '本地技能池'),
+    h('option', { key: 'both', value: 'both' }, '本地 + Memory Hub'),
+    h('option', { key: 'hub', value: 'hub' }, 'Memory Hub'),
+  ]
 }
 
 function sharedGuidanceSyncCopy(sync) {
@@ -568,7 +637,7 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState(null)
   const [fields, setFields] = useState({ name: '', description: '', prompt: '' })
-  const [skillPolicy, setSkillPolicy] = useState({ enabled: false, changed: false, invalid: false })
+  const [skillPolicy, setSkillPolicy] = useState({ mode: 'local', changed: false, invalid: false, explicit: false })
   const [status, setStatus] = useState('')
   const [refresh, setRefresh] = useState(null)
   const [saveError, setSaveError] = useState(false)
@@ -587,9 +656,9 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
     const parsed = parseSkillSourcePolicy(value)
     setFields(previous => ({ ...previous, prompt: parsed.status === 'valid' ? parsed.prompt : value }))
     setSkillPolicy(previous => {
-      if (parsed.status === 'valid') return { enabled: parsed.enabled, changed: true, invalid: false }
+      if (parsed.status === 'valid') return { mode: parsed.mode, changed: true, invalid: false, explicit: true }
       if (parsed.status === 'invalid') return { ...previous, invalid: true }
-      if (previous.invalid) return { enabled: false, changed: false, invalid: false }
+      if (previous.invalid) return { ...previous, invalid: false, explicit: false }
       return previous
     })
   }
@@ -609,8 +678,7 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
       if (!result?.agent?.agent_id || !result?.profile_digest) throw new Error('Agent 资料响应不完整')
       setView(result)
       setFields({ name: result.agent.name ?? '', description: result.agent.description ?? '', prompt: promptForAgentEditor(result.agent.prompt) })
-      const policy = parseSkillSourcePolicy(result.agent.prompt)
-      setSkillPolicy({ enabled: policy.status === 'valid' && policy.enabled, changed: false, invalid: policy.status === 'invalid' })
+      setSkillPolicy(skillSourcePolicyState(result.agent.prompt))
       setStatus(result.editable ? '' : '只有腾讯 Agent 所有者可以修改此资料；当前以只读方式显示。')
     } catch (error) {
       if (epoch.current.isCurrent(current)) setStatus(String(error))
@@ -637,8 +705,7 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
       if (!result?.agent?.agent_id || !result?.profile_digest) throw new Error('Agent 保存响应不完整，请重新读取')
       setView(result)
       setFields({ name: result.agent.name, description: result.agent.description, prompt: promptForAgentEditor(result.agent.prompt) })
-      const policy = parseSkillSourcePolicy(result.agent.prompt)
-      setSkillPolicy({ enabled: policy.status === 'valid' && policy.enabled, changed: false, invalid: policy.status === 'invalid' })
+      setSkillPolicy(skillSourcePolicyState(result.agent.prompt))
       setRefresh(result.refresh)
       setStatus(result.save_status === 'superseded' ? '此请求此前已保存，之后资料又被修改；现已显示腾讯中的最新资料。' : agentRefreshCopy(result.refresh))
       setSaveError(false)
@@ -665,8 +732,7 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
       // A refresh can observe a later edit; invalidate the old draft snapshot.
       setView(result)
       setFields({ name: result.agent.name, description: result.agent.description, prompt: promptForAgentEditor(result.agent.prompt) })
-      const policy = parseSkillSourcePolicy(result.agent.prompt)
-      setSkillPolicy({ enabled: policy.status === 'valid' && policy.enabled, changed: false, invalid: policy.status === 'invalid' })
+      setSkillPolicy(skillSourcePolicyState(result.agent.prompt))
       onSaved(result.agent)
     } catch (error) {
       if (epoch.current.isCurrent(current)) setStatus(`资料已保存，会话刷新未完成：${String(error)}`)
@@ -693,18 +759,18 @@ function AgentProfileEditor({ roomId, teamId, taskId, member, taskLinkId, onSave
           style: { ...SELECT_STYLE, marginTop: 4, minHeight: key === 'prompt' ? 140 : (key === 'description' ? 70 : 44) },
         }))
     }),
-    h('label', { style: { display: 'block', marginTop: 8, fontSize: 13 } },
-      h('input', {
-        type: 'checkbox',
-        checked: skillPolicy.enabled,
+    h('label', { style: { display: 'block', marginTop: 8, fontSize: 13 } }, `${member.profile} 的技能来源偏好`,
+      h('select', {
+        value: skillPolicy.mode,
         disabled: disabled || skillPolicy.invalid,
-        'aria-label': `${member.profile} 的已有 Agent 同时考虑本地 Hermes 技能池`,
-        onChange: event => setSkillPolicy(previous => ({ ...previous, enabled: event.target.checked, changed: true })),
-      }),
-      ' 同时考虑本地 Hermes 技能池',
+        'aria-label': `${member.profile} 的已有 Agent 技能来源偏好`,
+        onChange: event => setSkillPolicy(previous => ({ ...previous, mode: event.target.value, changed: true, explicit: true })),
+        style: { ...SELECT_STYLE, marginTop: 4 },
+      }, ...skillSourceOptions()),
     ),
-    h('div', { style: { marginTop: 5, fontSize: 12, color: '#6b7280' } }, '开启后按任务使用相关本地技能，并保留腾讯技能库补充；设置会随 Agent 跨群生效，并影响其他群和 Task。它只表达提示词偏好，不会挂载本地技能目录或授予文件访问权限；是否可用仍取决于 Profile 配置的技能目录和运行时工具。'),
-    skillPolicy.invalid && h('div', { role: 'alert', style: { marginTop: 6, fontSize: 12, color: '#b45309' } }, '技能来源标记不完整或版本未知；请先手动修复。重复标记也会导致此开关停用。修复前开关停用，保存其他资料时会保留腾讯中的原提示词。'),
+    h('div', { style: { marginTop: 5, fontSize: 12, color: '#6b7280' } }, '默认本地技能池。选择会写入 Agent 提示词并随 Agent 跨群和 Task 生效；它表达发现偏好，不会隐藏来源工具或强制权限隔离，也不会挂载目录或授予文件访问权限。'),
+    !skillPolicy.explicit && h('div', { style: { marginTop: 4, fontSize: 12, color: '#6b7280' } }, '当前 Agent 尚未保存技能来源偏好；保存时会写入所选策略。'),
+    skillPolicy.invalid && h('div', { role: 'alert', style: { marginTop: 6, fontSize: 12, color: '#b45309' } }, '技能来源标记不完整或版本未知；请先手动修复。重复标记也会导致此选单停用。修复前保存其他资料会保留腾讯中的原提示词。'),
     h(Button, { disabled: disabled, onClick: () => setFields(previous => previous.prompt.includes(SHARED_MEMORY_GUIDANCE) || previous.prompt.includes('hermes-shared-memory-guidance:')
       ? previous
       : { ...previous, prompt: `${previous.prompt}${previous.prompt ? '\n\n' : ''}${SHARED_MEMORY_GUIDANCE}` }) }, '插入公共记忆维护说明'),
@@ -963,7 +1029,7 @@ function RoleClaimPanel() {
         role_in_task: (form.role_in_task || member.member_id).trim(),
         name: form.name.trim(),
         description: form.description,
-        prompt: promptForAgentCreate(form.prompt, form.include_local_skills),
+        prompt: promptForAgentCreate(form.prompt, form.skill_source_mode),
         visibility: form.visibility,
       })
       if (!setupEpoch.current.isCurrent(requestEpoch)) return
@@ -1482,7 +1548,7 @@ function RoleClaimPanel() {
                   [member.member_id]: {
                     ...(previous[member.member_id] ?? AGENT_FORM_INITIAL),
                     prompt,
-                    ...(parsed.status === 'valid' ? { include_local_skills: parsed.enabled, skill_policy_invalid: false }
+                    ...(parsed.status === 'valid' ? { skill_source_mode: parsed.mode, skill_policy_invalid: false }
                       : parsed.status === 'invalid' ? { skill_policy_invalid: true }
                         : { skill_policy_invalid: false }),
                   },
@@ -1490,20 +1556,19 @@ function RoleClaimPanel() {
               },
               style: { ...SELECT_STYLE, minHeight: 60, marginBottom: 8 },
             }),
-            h('label', { style: { display: 'block', marginBottom: 6, fontSize: 13 } },
-              h('input', {
-                type: 'checkbox',
-                checked: agentDrafts[member.member_id]?.include_local_skills ?? false,
+            h('label', { style: { display: 'block', marginBottom: 6, fontSize: 13 } }, `${member.profile} 的技能来源偏好`,
+              h('select', {
+                value: agentDrafts[member.member_id]?.skill_source_mode ?? 'local',
                 disabled: busy || setupBusy || Boolean(agentDrafts[member.member_id]?.skill_policy_invalid),
-                'aria-label': `${member.profile} 的 Agent 同时考虑本地 Hermes 技能池`,
+                'aria-label': `${member.profile} 的 Agent 技能来源偏好`,
                 onChange: event => setAgentDrafts(previous => ({
                   ...previous,
-                  [member.member_id]: { ...(previous[member.member_id] ?? AGENT_FORM_INITIAL), include_local_skills: event.target.checked },
+                  [member.member_id]: { ...(previous[member.member_id] ?? AGENT_FORM_INITIAL), skill_source_mode: event.target.value },
                 })),
-              }),
-              ' 同时考虑本地 Hermes 技能池',
+                style: { ...SELECT_STYLE, marginTop: 4 },
+              }, ...skillSourceOptions()),
             ),
-            h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, '关闭时使用腾讯技能来源偏好；开启后按任务考虑相关本地技能，并保留腾讯技能库补充。设置随 Agent 跨群和 Task 生效，只表达提示词偏好，不会挂载目录或授予访问权限。'),
+            h('div', { style: { marginBottom: 8, fontSize: 12, color: '#6b7280' } }, '默认本地技能池。此偏好随 Agent 跨群和 Task 生效，只指导技能发现，不会隐藏来源工具或强制权限隔离，也不会挂载目录或授予访问权限。'),
             agentDrafts[member.member_id]?.skill_policy_invalid && h('div', { role: 'alert', style: { marginBottom: 8, fontSize: 12, color: '#b45309' } }, '提示词中的技能来源标记不完整、重复或版本未知；请手动修复后再选择策略。'),
             h('input', {
               value: agentDrafts[member.member_id]?.role_in_task || member.member_id,
