@@ -92,3 +92,23 @@ Preserve Hermes' original group conversation when the shared-memory plugin adds 
 ## Completion evidence
 
 The work is ready for review when the branch has two separate pushed commits, each with its own focused test evidence. Keep unrelated source-checkout state untouched. Report the two commit SHAs and explicitly distinguish “pushed” from “deployed.”
+
+## Subsequent deployment authorization and completion
+
+After both independent commits were pushed, the owner explicitly authorized
+deployment of the combined release on 2026-12-10. This separate request
+supersedes the earlier implementation-only deployment boundary for release
+`eeaf06e793414981055cdea587cbee2ebbdb5f43` (0.1.27).
+
+- [x] Verify the VPS baseline (0.1.25), nine install destinations, manifest integrity, and idle Gateway.
+- [x] Back up all nine plugin packages, native configuration/plugin state, and the desktop directory; persist and hash-check all 19 archives on the VPS host.
+- [x] Install the immutable release through the official Hermes CLI and reconcile the desktop plugin.
+- [x] Verify all nine Git/installer revisions and 23-file manifests, plus fresh load traces in all seven configured profiles.
+- [x] Run the installed Python regression suite on the VPS as UID 10000: 173 tests passed.
+- [x] Check protected configuration and binding state; preserve the existing slave delegation limit after an official CLI schema migration.
+- [x] Refresh the dashboard through s6 during an idle window and verify HTTP 200 and running Gateway.
+- [x] Record rollback revision, persistent backup path, limitations, and machine-readable evidence in `docs/skill-source-selector-release.md` and `docs/skill-source-selector-deployment.json`.
+
+No production Agent preference was changed by deployment. The owner must save
+`本地技能池` in each existing Agent's editor to select that guidance. No live
+model or production conversation acceptance test was triggered.

@@ -1,0 +1,233 @@
+{
+  "result": "passed",
+  "checked_at": "2026-12-10T14:24:17.996566+01:00",
+  "release_ref": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+  "version": "0.1.27",
+  "context_fix_commit": "1efa7e046e3670b1bdeb62268879f8d558b20a9d",
+  "backend_build": "group-context-preservation-0.1.26-20261210",
+  "profiles": [
+    {
+      "profile": "default",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 57,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 19,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "literature-researcher",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 57,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 1,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "literature-review-lead",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 57,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 1,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "papercritic",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 57,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 1,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "paperwriter",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 57,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 1,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "personalassistant-hub",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 54,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 1,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "project-memory-test",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": false,
+      "new_backend_build_load_trace": false,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 54,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 0,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "project-memory-test-2",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": false,
+      "new_backend_build_load_trace": false,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 54,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 0,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    },
+    {
+      "profile": "slave",
+      "version": "0.1.27",
+      "head": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "official_installer_revision": "eeaf06e793414981055cdea587cbee2ebbdb5f43",
+      "verified_files": 23,
+      "manifest_ok": true,
+      "configured": true,
+      "new_backend_build_load_trace": true,
+      "configuration_preserved_except_schema_stamp": true,
+      "config_schema_versions": {
+        "before": 54,
+        "after": 57
+      },
+      "native_state_unchanged": true,
+      "external_configuration_binding_files": 1,
+      "external_configuration_bindings_unchanged": true,
+      "existing_log_prefixes_preserved": true
+    }
+  ],
+  "configured_profiles": 7,
+  "desktop": {
+    "sha256": "aa1c9a67947459e32168060df3e1b833213d1cbab5a7d80a7ed4e128f0c2fa77",
+    "matches_release": true,
+    "source": "/opt/data/plugins/hermes-group-project-binding/desktop",
+    "uid": 10000,
+    "reconcile_touched": [
+      "/opt/data/desktop-plugins/hermes-group-project-binding"
+    ],
+    "reconcile_refused": []
+  },
+  "health": {
+    "http_status": 200,
+    "gateway_running": true,
+    "gateway_state": "running",
+    "active_agents": 0,
+    "active_work": 0
+  },
+  "dashboard": {
+    "before_pid": 1007,
+    "after_pid": 87021,
+    "restart": "official_s6_dashboard_restart"
+  },
+  "backup_dir": "/srv/agent/backups/skill-source-selector-0.1.27-20261210-eeaf06e79341",
+  "rollback_ref": "62725675e3ca070fd7dd2e66eb57db211d9237e3",
+  "native_migrations": {
+    "schema_stamps": "54 to 57 in four profiles",
+    "slave_delegation_max_iterations_restored": 250,
+    "other_effective_configuration_preserved": true
+  },
+  "verification": {
+    "installed_python_regression_tests": 173,
+    "installed_python_test_result": "passed",
+    "model_turns_requested": false,
+    "group_messages_requested": false,
+    "native_agent_prompts_saved": false,
+    "tencent_memory_writes_requested": false
+  },
+  "limitations": [
+    "Two test-only installations have no plugin configuration and are not required to activate.",
+    "Live model compliance and group conversation behavior were not exercised by sending production messages.",
+    "Existing Agent source preferences are preserved until an owner explicitly saves a selection.",
+    "New tool definitions remain subject to native Hermes session policy and next-session loading."
+  ],
+  "backup_verification": {
+    "host_persistent_backup": true,
+    "verified_archives": 19,
+    "all_hashes_match": true,
+    "mode": "0700",
+    "root_owned": true,
+    "python_test_log_exists": true
+  }
+}
